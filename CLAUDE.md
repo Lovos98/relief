@@ -163,7 +163,7 @@ Each subagent prompt MUST include:
 3. Read-budget cap: "If you need more than 5 file reads, stop and report back — don't expand scope"
 4. The `model:` field set explicitly
 5. For bug fixes: "grep for other occurrences of this bug class; REPORT them, do not fix them" — the scope cap limits edits, never observations.
-6. Standing safety lines: never bare `git stash` (use a WIP commit); every typed array posted to or from the worker goes in the transfer list.
+6. Standing safety lines: never bare `git stash` (use a WIP commit); typed arrays posted **from** the worker go in the transfer list; requests to the worker are structured-cloned on purpose, because the store keeps the raster for the next rebuild.
 
 See `.claude/agent-templates/scoped-task.md` for the template.
 

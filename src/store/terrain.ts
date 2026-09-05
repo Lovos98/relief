@@ -13,15 +13,18 @@ const TILE_URL = (z: number, x: number, y: number) => `https://s3.amazonaws.com/
 export type TerrainState =
   | { status: 'idle' }
   | { status: 'loading'; done: number; total: number }
-  | { status: 'ready'; raster: Raster; hMin: number; hMax: number; partial: boolean }
+  | { status: 'ready'; raster: Raster; hMin: number; hMax: number; missing: number; partial: boolean }
   | { status: 'error'; message: string }
 
 type TerrainStore = {
   terrain: TerrainState
   geometry: ReliefGeometry | null
   building: boolean
+  /** A failed build is not a failed terrain: it is reported beside the still-usable `ready` state, never in place of it. */
+  buildError: string | null
   load: (region: Region) => Promise<void>
   rebuild: () => void
+  retry: () => void
   exportStl: (name: string) => Promise<ArrayBuffer>
 }
 
@@ -76,9 +79,11 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
   terrain: { status: 'idle' },
   geometry: null,
   building: false,
+  buildError: null,
 
   load: async (region) => {
     const g = ++generation
+    set({ buildError: null })
     const z = chooseZoom(region.lat)
     const range = regionTiles(region, z)
     const coords: [number, number][] = []
@@ -98,7 +103,8 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
     let hMin = Infinity, hMax = -Infinity
     for (const v of raster.data) { if (v < hMin) hMin = v; if (v > hMax) hMax = v }
     if (g !== generation) return
-    set({ terrain: { status: 'ready', raster, hMin, hMax, partial: missing + failed > 0 } })
+    /** `missing` already counts the tiles that failed — they never reached the map — so adding `failed` would double-count them. */
+    set({ terrain: { status: 'ready', raster, hMin, hMax, missing, partial: missing > 0 } })
     get().rebuild()
   },
 
@@ -107,9 +113,12 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
     if (t.status !== 'ready') return
     set({ building: true })
     void ask({ type: 'build', raster: t.raster, params: params() })
-      .then((res) => { if (res.type === 'built') set({ geometry: res.geometry, building: false }) })
-      .catch((err: unknown) => set({ building: false, terrain: { status: 'error', message: err instanceof Error ? err.message : String(err) } }))
+      .then((res) => { if (res.type === 'built') set({ geometry: res.geometry, building: false, buildError: null }) })
+      /** The terrain stays `ready`: discarding it here would strand the raster and disable rebuild and export for good. */
+      .catch((err: unknown) => set({ building: false, buildError: err instanceof Error ? err.message : String(err) }))
   },
+
+  retry: () => { void get().load(useSettings.getState().region) },
 
   exportStl: async (name) => {
     const t = get().terrain

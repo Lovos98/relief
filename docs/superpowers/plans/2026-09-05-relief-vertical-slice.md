@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Open the app, see the Leuven stepped relief in an isometric 3D view, download a watertight STL of it — with the festilog engineering process installed and every core function under test.
+**Goal:** Open the app, see the Leuven stepped relief in an isometric 3D view, download a watertight STL of it — with the sibling project's engineering process installed and every core function under test.
 
 **Architecture:** Pure `core/` (decode → geo → resample → columns → STL) with no browser imports, driven from a Web Worker; zustand stores for settings (URL-backed) and terrain; a React Three Fiber scene that only reads from the stores. Plan 2 adds the panel, mini-map, search, drag and tiling; plan 3 adds E2E, deploy and the portfolio card.
 
@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Package manager is **pnpm**; `npm`/`yarn` are blocked by a hook (§9 phase 0, festilog §2).
+- Package manager is **pnpm**; `npm`/`yarn` are blocked by a hook (§9 phase 0, sibling repo §2).
 - `src/core/**` never imports `react`, `three`, `zustand`, `leaflet` and never references `window` or `document` (§3.2, §8 purity guard).
 - No mocks in any test; values in, values out (§8).
-- Every coding agent dispatch sets `model: opus`; `architect` and `spec-verifier` run on `fable` (festilog §5).
+- Every coding agent dispatch sets `model: opus`; `architect` and `spec-verifier` run on `fable` (sibling repo §5).
 - Geometry units are millimetres; three.js axes: X east, Y up, Z south (§7.1).
 - Defaults: 50.883073 N, 4.701060 E, 8 km, 0°, step 10 m, plate 5 mm, base 3 mm, Gauss σ 1.5, footprint 297 mm, cell 0.5 mm (§4.1, §7.1).
 - Elevation URL `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`, decode `h = R*256 + G + B/256 − 32768` (§4.4).
@@ -28,7 +28,7 @@
 ```
 relief/
   .claude/
-    agents/            13 agents copied from festilog (see Task 0)
+    agents/            13 agents copied from the sibling repo (see Task 0)
     hooks/             10 hook scripts + hooks.json
     rules/             testing.md, frontend.md
     agent-templates/   scoped-task.md, with-plan-excerpt.md
@@ -69,7 +69,7 @@ relief/
 
 **Files:**
 - Create: `package.json`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json`, `eslint.config.js`, `index.html`, `src/main.tsx`, `src/App.tsx`, `src/index.css`, `LICENSE`, `.gitignore`, `CLAUDE.md`, `.claude/settings.json`, `docs/superpowers/README.md`
-- Copy from `/Users/lovos/Documents/Coding/WebApps/festilog/.claude/` (or `Work/Rofox/festilog/.claude/` once moved): agents, hooks, rules, agent-templates, `skills/verify-ui-changes`
+- Copy from a sibling project's `.claude/` directory: agents, hooks, rules, agent-templates, `skills/verify-ui-changes`
 
 **Interfaces:**
 - Produces: a repo where `pnpm typecheck`, `pnpm test`, `pnpm build` all pass on an empty app; hooks active in Claude Code sessions.
@@ -255,11 +255,10 @@ coverage
 Run: `pnpm typecheck && pnpm build && pnpm test`
 Expected: typecheck clean; `dist/` produced; vitest reports "No test files found" and exits 0 (add `passWithNoTests: true` under `test` in `vite.config.ts` if it exits 1).
 
-- [ ] **Step 4: Import the festilog process files**
+- [ ] **Step 4: Import the sibling project's process files**
 
 ```bash
-F=/Users/lovos/Documents/Coding/WebApps/festilog/.claude
-[ -d "$F" ] || F=/Users/lovos/Documents/Coding/Work/Rofox/festilog/.claude
+F=<the sibling project's .claude directory>
 mkdir -p .claude/agents .claude/hooks .claude/rules .claude/agent-templates .claude/skills docs/superpowers/{specs,plans,handoffs}
 for a in implementer tdd-test-writer code-reviewer adversarial-reviewer architect spec-verifier \
          spec-conformance-checker architecture-verifier boilerplate-checker react-ui-engineer \
@@ -272,14 +271,14 @@ cp "$F/rules/testing.md" "$F/rules/frontend.md" .claude/rules/
 cp "$F/agent-templates/"*.md .claude/agent-templates/
 cp -R "$F/skills/verify-ui-changes" .claude/skills/
 chmod +x .claude/hooks/*.sh
-# de-festilog: supabase MCP tools out of the two agents that list them
-sed -i '' 's/, mcp__supabase-festilog__[a-z_]*//g' .claude/agents/spec-verifier.md .claude/agents/security-auditor.md
+# scrub: project-specific supabase MCP tools out of the two agents that list them
+sed -i '' 's/, mcp__supabase-[a-z-]*__[a-z_]*//g' .claude/agents/spec-verifier.md .claude/agents/security-auditor.md
 # model message: this repo routes opus/fable only
 sed -i '' 's|Use "haiku" for single-file, "sonnet" for multi-file (default), "opus" only for architecture. See CLAUDE.md §5.|Use "opus" for every edit/test/review, "fable" for architect and spec-verifier. See CLAUDE.md §5.|' .claude/hooks/require-agent-model.sh
-grep -rl -i "festilog\|supabase\|festival\|ledger" .claude/agents .claude/rules .claude/skills || echo "clean"
+grep -rl -i "supabase\|festival\|ledger" .claude/agents .claude/rules .claude/skills || echo "clean"
 ```
 
-Every file the last `grep` still lists gets edited by hand: replace the festilog example with a relief one (a `core/` function, a raster, an STL) or delete the sentence. The agents' roles and review rules stay word for word.
+Every file the last `grep` still lists gets edited by hand: replace the sibling project's example with a relief one (a `core/` function, a raster, an STL) or delete the sentence. The agents' roles and review rules stay word for word.
 
 - [ ] **Step 5: Write `.claude/settings.json`**
 
@@ -312,7 +311,7 @@ Every file the last `grep` still lists gets edited by hand: replace the festilog
 
 - [ ] **Step 6: Write `CLAUDE.md`**
 
-Port festilog §1 (caveman lite + banned openers), §2 (tool discipline table, minus the Supabase row), §5 (model routing: fable investigates, opus codes, sonnet/haiku unused, `model:` mandatory), §6 (subagent scoping: ≤3 files, exact paths, verification step, read budget), §8 (plan injection for implementers only — reviewers get the diff and nothing else), §12 (TaskCreate for >3 steps), §14 (spec-driven loop, no-mocks test discipline, review-driven commits, Context7 before three/R3F/drei/zustand/Vite/Vitest/Playwright/Leaflet APIs). Add a §4 project map:
+Port the sibling repo's §1 (caveman lite + banned openers), §2 (tool discipline table, minus the Supabase row), §5 (model routing: fable investigates, opus codes, sonnet/haiku unused, `model:` mandatory), §6 (subagent scoping: ≤3 files, exact paths, verification step, read budget), §8 (plan injection for implementers only — reviewers get the diff and nothing else), §12 (TaskCreate for >3 steps), §14 (spec-driven loop, no-mocks test discipline, review-driven commits, Context7 before three/R3F/drei/zustand/Vite/Vitest/Playwright/Leaflet APIs). Add a §4 project map:
 
 ```
 ## 4. Project map
@@ -327,7 +326,7 @@ test/                         cross-cutting tests and STL test helpers
 pnpm dev → http://localhost:2100 · pnpm test · pnpm typecheck · pnpm build
 ```
 
-`docs/superpowers/README.md`: copy festilog's, replace the authority list with `docs/spec.md` → root `CLAUDE.md` → `.claude/rules/*` → current source/tests.
+`docs/superpowers/README.md`: copy the sibling repo's, replace the authority list with `docs/spec.md` → root `CLAUDE.md` → `.claude/rules/*` → current source/tests.
 
 - [ ] **Step 7: Verify hooks fire and commit**
 
@@ -339,9 +338,9 @@ Expected: exit 1, message mentions opus/fable.
 
 ```bash
 git add -A
-git commit -m "chore: Vite scaffold, festilog engineering process, MIT licence
+git commit -m "chore: Vite scaffold, sibling-project engineering process, MIT licence
 
-Agents, hooks, rules, templates and CLAUDE.md sections ported from festilog
+Agents, hooks, rules, templates and CLAUDE.md sections ported from the sibling repo
 with Supabase/ledger/festival specifics removed. pnpm, vitest, Tailwind v4."
 ```
 

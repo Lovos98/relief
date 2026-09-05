@@ -26,3 +26,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     }, 300)
   },
 }))
+
+/** UC1: the URL is populated on load, not only after the first change — `set` is what writes it back, and nothing calls `set` on mount. */
+if (typeof window !== 'undefined') {
+  const { region, relief, footprintMM } = useSettings.getState()
+  window.history.replaceState(null, '', serializeSettings({ region, relief, footprintMM }))
+}

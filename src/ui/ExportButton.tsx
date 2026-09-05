@@ -18,8 +18,11 @@ export function ExportButton() {
       const buf = await exportStl(name)
       const url = URL.createObjectURL(new Blob([buf], { type: 'model/stl' }))
       const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.stl` })
+      /** Safari ignores a click on a detached anchor, and revoking before the browser commits the transfer truncates a 74 MB blob. */
+      document.body.appendChild(a)
       a.click()
-      URL.revokeObjectURL(url)
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (err: unknown) {
       /** Without this the rejection is invisible: the button just snaps back to "Download STL" and no file arrives. */
       setError(err instanceof Error ? err.message : String(err))

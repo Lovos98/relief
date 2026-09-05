@@ -112,12 +112,12 @@ type TerrainState =
   | { status: 'idle' }
   | { status: 'loading'; done: number; total: number }
   | { status: 'ready'; raster: Float32Array; width: number; height: number;
-      hMin: number; hMax: number; partial: boolean }
+      hMin: number; hMax: number; missing: number; partial: boolean }
   | { status: 'error'; message: string }
 ```
 
-`partial` is true when one or more tiles were missing (sea, outside coverage) and were
-filled with 0 m. The previous `ready` raster stays on screen during `loading` and after
+`missing` is the number of tiles still absent after retries; `partial` is `missing > 0`.
+A missing tile (sea, outside coverage) is filled with 0 m. The banner names the count. The previous `ready` raster stays on screen during `loading` and after
 `error`; the view is never blank once something has loaded.
 
 ### 4.4 External sources
@@ -241,7 +241,7 @@ the UI test.
 
 ## 9. Implementation phasing (informational; the plan elaborates)
 
-0. Process import from festilog (agents, hooks, rules, templates, CLAUDE.md), Vite
+0. Process import from a sibling project (agents, hooks, rules, templates, CLAUDE.md), Vite
    scaffold, pnpm, vitest, playwright, MIT licence, public GitHub repo `Lovos98/relief`,
    GitHub Actions running typecheck + unit + E2E on every push.
 1. `core/`: terrain decode, geo, resample, relief (stepped), tiling, STL, zip — with tests.
