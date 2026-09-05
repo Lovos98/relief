@@ -38,16 +38,20 @@ export function metersToLonLat(lat: number, lon: number, eastM: number, northM: 
   }
 }
 
-/** Inclusive tile range covering the rotated square's bounding box. */
-export function regionTiles(region: Region, z: number): { x0: number; y0: number; x1: number; y1: number } {
+/** The four corners after rotation (counter-clockwise seen from above), NW, NE, SE, SW. */
+export function regionCorners(region: Region): { lon: number; lat: number }[] {
   const half = (region.sizeKm * 1000) / 2
   const theta = rad(region.rotationDeg)
-  const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([e, n]) => {
+  return [[-half, half], [half, half], [half, -half], [-half, -half]].map(([e, n]) => {
     const east = e! * Math.cos(theta) - n! * Math.sin(theta)
     const north = e! * Math.sin(theta) + n! * Math.cos(theta)
-    const p = metersToLonLat(region.lat, region.lon, east, north)
-    return lonLatToTile(p.lon, p.lat, z)
+    return metersToLonLat(region.lat, region.lon, east, north)
   })
+}
+
+/** Inclusive tile range covering the rotated square's bounding box. */
+export function regionTiles(region: Region, z: number): { x0: number; y0: number; x1: number; y1: number } {
+  const corners = regionCorners(region).map((p) => lonLatToTile(p.lon, p.lat, z))
   const xs = corners.map((c) => c.x)
   const ys = corners.map((c) => c.y)
   return {

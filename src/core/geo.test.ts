@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseZoom, lonLatToTile, metersPerPixel, metersToLonLat, regionTiles, tileToLonLat } from './geo'
+import { chooseZoom, lonLatToTile, metersPerPixel, metersToLonLat, regionCorners, regionTiles, tileToLonLat } from './geo'
 
 const LEUVEN = { lat: 50.883073, lon: 4.70106, sizeKm: 8, rotationDeg: 0 }
 
@@ -51,5 +51,19 @@ describe('web-mercator tile maths', () => {
     const b = regionTiles({ ...LEUVEN, sizeKm: 25, rotationDeg: 45 }, 12)
     expect(b.x1 - b.x0).toBeGreaterThan(a.x1 - a.x0)
     expect(b.y1 - b.y0).toBeGreaterThan(a.y1 - a.y0)
+  })
+  it('[§6] corners of an unrotated square sit half a side from the centre, NW first', () => {
+    const [nw, ne, se, sw] = regionCorners(LEUVEN)
+    expect(nw!.lat).toBeGreaterThan(LEUVEN.lat); expect(nw!.lon).toBeLessThan(LEUVEN.lon)
+    expect(ne!.lat).toBeGreaterThan(LEUVEN.lat); expect(ne!.lon).toBeGreaterThan(LEUVEN.lon)
+    expect(se!.lat).toBeLessThan(LEUVEN.lat); expect(se!.lon).toBeGreaterThan(LEUVEN.lon)
+    expect(sw!.lat).toBeLessThan(LEUVEN.lat); expect(sw!.lon).toBeLessThan(LEUVEN.lon)
+    expect((nw!.lat - LEUVEN.lat) * 111320).toBeCloseTo(4000, 3)
+  })
+  it('rotating 90° counter-clockwise moves the NW corner to the SW position', () => {
+    const [nw] = regionCorners({ ...LEUVEN, rotationDeg: 90 })
+    const [, , , sw0] = regionCorners(LEUVEN)
+    expect(nw!.lat).toBeCloseTo(sw0!.lat, 9)
+    expect(nw!.lon).toBeCloseTo(sw0!.lon, 9)
   })
 })
