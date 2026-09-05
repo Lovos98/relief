@@ -140,7 +140,7 @@ data, not an error. A network failure on every tile is an `error`.
 | UC3 | Drag the square on the mini-map | Centre follows the drag; rebuild on release. |
 | UC4 | Drag the terrain in 3D | Left-drag pans the region (not the camera); rebuild on release, debounced 300 ms. Right-drag orbits, scroll zooms. |
 | UC5 | Change size or rotation | Raster refetched (size) or resampled (rotation); rebuild. |
-| UC6 | Change any Relief setting | Rebuild from the cached raster; no refetch. Under 200 ms for 8 km. |
+| UC6 | Change any Relief setting | Rebuild from the cached raster; no refetch. Under 1 s for 8 km in v1; the 200 ms target applies once the geometry sink writes typed arrays instead of JS arrays (first task of plan 2). |
 | UC7 | Toggle texture / contours / cuts | Display only; no rebuild of geometry. |
 | UC8 | Set footprint or bed | Tile plan and tile size update; cut lines update if shown. |
 | UC9 | Export STL | Worker builds per-tile solids; 1 × 1 → `relief-<place>-<size>km-<step>m.stl`; more → `.zip` with one `.stl` per tile. A 2 × 2 plan uses compass names (`sw`, `se`, `nw`, `ne`); larger plans use `r{row}c{col}`, row 1 at the south. Button shows progress and is disabled while running. |
@@ -297,3 +297,4 @@ the UI test.
 
 - v1 — 2026-09-05 — initial specification from the brainstorm (five approved sections).
 - v1.1 — 2026-09-05 — §2, §3.5, §8: "watertight/manifold" relaxed to "closed" after Task 4 found the four-face edge at diagonal plateau contacts.
+- v1.2 — 2026-09-05 — §4.3 ready.missing; §5 UC6 latency target staged; after the final review.

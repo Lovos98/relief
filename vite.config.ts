@@ -8,7 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-    passWithNoTests: true,
+    passWithNoTests: false,
     coverage: { include: ['src/core/**'], thresholds: { lines: 90 } },
   },
 })
