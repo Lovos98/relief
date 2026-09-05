@@ -1,13 +1,13 @@
 import { create } from 'zustand'
 import { assembleMosaic } from '../core/mosaic'
 import { chooseZoom, regionTiles } from '../core/geo'
+import { CELL_MM } from '../core/settings'
 import { resampleRegion } from '../core/resample'
 import { decodeTerrarium } from '../core/terrain'
 import type { Raster, Region, ReliefGeometry } from '../core/types'
 import type { WorkerRequest, WorkerResponse } from '../worker/handle'
 import { useSettings } from './settings'
 
-export const CELL_MM = 0.5
 const TILE_URL = (z: number, x: number, y: number) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`
 
 export type TerrainState =
@@ -68,7 +68,7 @@ function params() {
   return { ...relief, cellMM: CELL_MM }
 }
 function gridSize() {
-  return Math.round(useSettings.getState().footprintMM / CELL_MM)
+  return Math.round(useSettings.getState().print.footprintMM / CELL_MM)
 }
 
 /** Loads overlap — StrictMode double-invokes the mount effect, and a second region pick does not cancel the first.

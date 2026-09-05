@@ -3,7 +3,7 @@ import { useSettings } from '../store/settings'
 
 /** Isometric-style default view: equal azimuth, ~35° elevation, orthographic. */
 export function IsoCamera() {
-  const footprint = useSettings((s) => s.footprintMM)
+  const footprint = useSettings((s) => s.print.footprintMM)
   const d = footprint * 1.2
   return (
     <>
