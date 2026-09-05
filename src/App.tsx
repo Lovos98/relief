@@ -1,8 +1,10 @@
 import { Canvas } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { derive } from './core/derive'
+import { Contours } from './scene/Contours'
 import { IsoCamera } from './scene/IsoCamera'
 import { Relief } from './scene/Relief'
+import { TileCuts } from './scene/TileCuts'
 import { useSettings } from './store/settings'
 import { useTerrain } from './store/terrain'
 import { ExportButton } from './ui/ExportButton'
@@ -34,6 +36,8 @@ export default function App() {
           <directionalLight position={[300, 500, 200]} intensity={1.2} />
           <IsoCamera />
           <Relief />
+          <Contours />
+          <TileCuts />
           <gridHelper args={[2000, 40, '#2a2a2a', '#222']} position={[0, -0.01, 0]} />
         </Canvas>
         <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-panel/90 px-3 py-1.5">
