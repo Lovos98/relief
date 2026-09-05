@@ -30,6 +30,8 @@ v1 delivers, end to end, without a backend:
 ### Non-goals for v1 (named so they are not accidentally built)
 
 - 3MF export with tile placement, and the 50 × 50 mm test cutout. **v2.**
+- Smooth-edge geometry and the median smoothing method. **v2** — the stepped column mesh is
+  the product; the Python tool's other strategies were never printed.
 - Flemish 1 m DHM or any source finer than ~30 m. **v2**, needs a backend or preprocessing.
 - Accounts, saving, project lists. The URL is the project.
 - Undo/redo. There is nothing to edit except settings.
@@ -69,8 +71,7 @@ type ReliefSettings = {
   stepM: number            // elevation per plate, default 10
   plateMM: number          // printed height per plate, default 5
   baseMM: number           // solid base under the lowest plate, default 3
-  edges: 'stepped' | 'smooth'
-  smoothing: { enabled: boolean; method: 'gauss' | 'median'; sigma: number }
+  smoothSigma: number      // Gaussian σ in cells before quantising; 0 = off. Default 1.5
 }
 type PrintSettings = {
   footprintMM: number      // width of the whole model, default 297 (A3)
@@ -81,8 +82,10 @@ type PrintSettings = {
 type ViewSettings = { texture: 'map' | 'plain'; contours: boolean; cuts: boolean }
 ```
 
+`texture` is built with the map layer (plan 2b); `contours` and `cuts` in plan 2.
+
 Defaults reproduce the Leuven print: 50.883073 N, 4.701060 E, 8 km, 0°, 10 m, 5 mm,
-3 mm, stepped, Gauss σ 1.5 on, A3, Bambu X1 (256 × 256), 5 mm margin, map texture,
+3 mm, σ 1.5, A3, Bambu X1 (256 × 256), 5 mm margin, map texture,
 contours on, cuts off.
 
 Limits: `sizeKm` 1–25. Above 25 km the grid gets too large to export comfortably and 30 m
@@ -99,7 +102,10 @@ plateauCount   = floor((hMax - hMin) / stepM) + 1
 totalHeightMM  = baseMM + (plateauCount - 1) * plateMM
 usableBedMM    = bed - 2 * marginMM  (per axis)
 tilePlan       = { cols: ceil(footprintMM / usableBedW), rows: ceil(footprintMM / usableBedD) }
-tileMM         = footprintMM / cols  (and / rows)
+tileWidthMM    = footprintMM / cols
+tileDepthMM    = footprintMM / rows
+gridN          = the multiple of lcm(cols, rows) nearest to footprintMM / 0.5 mm   (§3.6: tile edges on cell edges)
+cellMM         = footprintMM / gridN                                                (0.5 mm exactly when the plan divides 594)
 ```
 
 `tilesOverride` is accepted only if `cols >= tilePlan.cols && rows >= tilePlan.rows`.
@@ -139,11 +145,11 @@ data, not an error. A network failure on every tile is an `error`.
 | UC2 | Search a place | Type in the Region tab, pick a result, region centre jumps there, relief rebuilds. |
 | UC3 | Drag the square on the mini-map | Centre follows the drag; rebuild on release. |
 | UC4 | Drag the terrain in 3D | Left-drag pans the region (not the camera); rebuild on release, debounced 300 ms. Right-drag orbits, scroll zooms. |
-| UC5 | Change size or rotation | Raster refetched (size) or resampled (rotation); rebuild. |
+| UC5 | Change size or rotation | Size or centre → tiles refetched for the 45° bounding box (covers every rotation); rotation, footprint, bed and margin → resampled from the kept mosaic; rebuild. |
 | UC6 | Change any Relief setting | Rebuild from the cached raster; no refetch. Under 1 s for 8 km in v1; the 200 ms target applies once the geometry sink writes typed arrays instead of JS arrays (first task of plan 2). |
 | UC7 | Toggle texture / contours / cuts | Display only; no rebuild of geometry. |
 | UC8 | Set footprint or bed | Tile plan and tile size update; cut lines update if shown. |
-| UC9 | Export STL | Worker builds per-tile solids; 1 × 1 → `relief-<place>-<size>km-<step>m.stl`; more → `.zip` with one `.stl` per tile. A 2 × 2 plan uses compass names (`sw`, `se`, `nw`, `ne`); larger plans use `r{row}c{col}`, row 1 at the south. Button shows progress and is disabled while running. |
+| UC9 | Export STL | Worker builds per-tile solids; 1 × 1 → `relief-<place>-<size>km-<step>m.stl` (`<place>` is `<lat>-<lon>` to three decimals until search exists); more → `.zip` with one `.stl` per tile. A 2 × 2 plan uses compass names (`sw`, `se`, `nw`, `ne`); larger plans use `r{row}c{col}`, row 1 at the south. Button shows progress and is disabled while running. |
 | UC10 | Share | Copy the URL; opening it reproduces the exact state. |
 | UC11 | Partial or failed data | Region tab shows "partial data: N tiles missing" or the error with a retry button. Previous relief stays. |
 | UC12 | Region too large | Size stepper stops at 25 km; the URL is clamped on load. |
@@ -155,16 +161,19 @@ Layout A from the brainstorm: the gridplanner model.
 - **Viewport**: full-bleed three.js canvas, dark background, isometric default camera
   (azimuth 45°, elevation ~35°), orbit controls, `R` resets the view. Bottom-left overlay:
   centre coordinates, size, elevation range, in monospace. Bottom-centre hint: "Drag moves
-  the region · Scroll zooms · Right-drag orbits". Loading state: a thin progress bar at the
-  top of the viewport and a dimmed previous relief.
+  the region · Scroll zooms · Right-drag orbits". Until drag-to-move lands (plan 2b) the hint
+  reads *Drag orbits · Scroll zooms · R resets the view*. Loading state: a thin progress bar
+  at the top of the viewport and a dimmed previous relief.
 - **Toolbar** (floating, top-centre): search field, texture toggle, export, settings.
 - **Panel** (right, 320 px, three tabs):
   - *Region*: search, mini-map (Leaflet, OSM tiles, draggable square, attribution), size
     and rotation steppers, corner coordinates, derived: source, elevation range, tile count
-    and bytes.
+    and bytes. Until search and the mini-map land (plan 2b) the Region tab carries latitude
+    and longitude steppers under *Centre*; UC11's banners and their Retry button live in this
+    tab, and the tab label carries a `!` while data is partial or failed.
   - *Relief*: step, plate height, base; derived plateaus and total height, exaggeration.
-    Edges stepped/smooth, smoothing toggle + method + sigma. View: texture, contours,
-    cuts. Note: "View settings do not affect the export."
+    Smoothing sigma (0 = off). View: texture, contours, cuts. Note: "View settings do not
+    affect the export."
   - *Print*: footprint presets A4 / A3 / custom width; derived scale. Bed preset or
     custom width × depth, margin; derived tile plan with a small grid preview, tile size,
     estimated volume and weight (PLA 1.24 g/cm³). Export STL button.
@@ -183,9 +192,12 @@ src/
     terrain.ts           decodeTerrarium(png: ImageData) → Float32Array
     geo.ts               WGS84 ↔ tile xyz, metres per pixel, region → tile list, rotation
     resample.ts          bilinear resample of the fetched mosaic to the print grid, with rotation
-    relief.ts            buildRelief(raster, params) → ReliefGeometry {positions, indices, uvs, plateaus}
+    settings.ts          settings types, defaults, and clamping
+    derive.ts            the derived values of §4.2 from the settings
+    relief.ts            prepare(raster, params) → Prepared; columns(prepared, params) → ColumnGeometry;
+                         buildRelief = prepare → columns + contours
     contours.ts          marchingSquares(raster, levels) → Float32Array line segments
-    tiling.ts            tilePlan(print) → {cols, rows, tileMM}; subRaster(raster, plan, i, j)
+    tiling.ts            tilePlan(print) → TilePlan; gridSize; cropPrepared(prepared, plan, tile)
     export/stl.ts        toStl(geometry) → ArrayBuffer (binary STL, mm)
     export/zip.ts        zipStls(entries) → Blob (fflate)
   worker/
@@ -197,8 +209,9 @@ src/
   scene/                 React Three Fiber
     Relief.tsx  Contours.tsx  TileCuts.tsx  IsoCamera.tsx  DragRegion.tsx
   ui/
-    Toolbar.tsx  Panel.tsx  Stepper.tsx  Segmented.tsx  Toggle.tsx  Overlay.tsx  MiniMap.tsx
-    tabs/RegionTab.tsx  ReliefTab.tsx  PrintTab.tsx
+    Toolbar.tsx  Panel.tsx  Overlay.tsx  MiniMap.tsx
+    kit/         the shared controls: Button.tsx Stepper.tsx Segmented.tsx Toggle.tsx Field.tsx
+    tabs/        RegionTab.tsx  ReliefTab.tsx  PrintTab.tsx  TileGrid.tsx
   App.tsx
 ```
 
@@ -217,9 +230,9 @@ nothing from the other folders. Components never talk to the worker directly.
    `baseMM + plateau × plateMM`. Top face always; a side wall only where the neighbour's
    plateau differs, spanning the lower to the higher of the two; one bottom face per tile.
    Result: one closed manifold per tile.
-5. **Smooth edges** (alternative to 4): a continuous surface over the quantised field with
-   rounded transitions, same interface, different vertex generator. Ported from the
-   Python tool's strategy dropdown.
+5. **Smooth edges** (alternative to 4): **v2**, see §2. A continuous surface over the
+   quantised field with rounded transitions, same interface, different vertex generator.
+   Ported from the Python tool's strategy dropdown.
 6. **Contours**: marching squares on the *smoothed* field at every plateau level. Display
    only.
 7. **UVs**: the top faces map onto the OSM mosaic; walls take a flat per-plateau tint.
@@ -283,7 +296,8 @@ the UI test.
 2. Nominatim requires a valid identifying `User-Agent` or `Referer`; browsers send the
    Referer automatically — confirm that satisfies their policy or switch to Photon.
 3. Whether the "smooth edges" variant ships in v1 or moves to v2 with the other extras.
-   The spec lists it in v1 because the Python tool had it; it is the least-tested part.
+   **Decided — v2** (see §2). The spec listed it in v1 because the Python tool had it; it is
+   the least-tested part.
 
 ## 12. References
 
@@ -298,3 +312,4 @@ the UI test.
 - v1 — 2026-09-05 — initial specification from the brainstorm (five approved sections).
 - v1.1 — 2026-09-05 — §2, §3.5, §8: "watertight/manifold" relaxed to "closed" after Task 4 found the four-face edge at diagonal plateau contacts.
 - v1.2 — 2026-09-05 — §4.3 ready.missing; §5 UC6 latency target staged; after the final review.
+- v1.3 — 2026-09-05 — §2, §4.1, §4.2, §5, §6, §7, §11: edges/median to v2; tile plan per axis and grid rule; rotation resamples; interim centre steppers and hint copy; module split for tiled export. Before plan 2.
