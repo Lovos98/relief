@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 import { useEffect } from 'react'
+import { derive } from './core/derive'
 import { IsoCamera } from './scene/IsoCamera'
 import { Relief } from './scene/Relief'
 import { useSettings } from './store/settings'
@@ -8,13 +9,20 @@ import { ExportButton } from './ui/ExportButton'
 import { Overlay } from './ui/Overlay'
 
 export default function App() {
-  const region = useSettings((s) => s.region)
+  const { lat, lon, sizeKm, rotationDeg } = useSettings((s) => s.region)
   const relief = useSettings((s) => s.relief)
+  const gridN = useSettings((s) => derive(s).gridN)
+  const cellMM = useSettings((s) => derive(s).cellMM)
+  const raster = useTerrain((s) => (s.terrain.status === 'ready' ? s.terrain.raster : null))
   const load = useTerrain((s) => s.load)
+  const resample = useTerrain((s) => s.resample)
   const rebuild = useTerrain((s) => s.rebuild)
 
-  useEffect(() => { void load(region) }, [load, region])
-  useEffect(() => { rebuild() }, [rebuild, relief])
+  /** Three effects, three costs (§5 UC5, UC6): centre or size refetches; rotation or grid size resamples the kept mosaic;
+   *  a new raster, new relief params or a new cell size rebuild. Nothing else calls rebuild, so a grid change builds once. */
+  useEffect(() => { void load({ lat, lon, sizeKm }) }, [load, lat, lon, sizeKm])
+  useEffect(() => { resample() }, [resample, rotationDeg, gridN])
+  useEffect(() => { rebuild() }, [rebuild, raster, relief, cellMM])
 
   return (
     <main className="relative h-full bg-neutral-950">
