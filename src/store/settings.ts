@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import type { PrintSettings, ReliefSettings, Settings, ViewSettings } from '../core/settings'
 import type { Region } from '../core/types'
 import { parseSettings, serializeSettings } from './url'
@@ -27,6 +28,11 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     writeTimer = window.setTimeout(() => window.history.replaceState(null, '', serializeSettings(get())), 300)
   },
 }))
+
+/** The four slices as one shallow-stable object — what `derive(settings)` wants in a component.
+ *  zustand v5: a selector returning a fresh object re-renders on every store change; `useShallow` keeps the reference stable. */
+export const useSettingsValue = (): Settings =>
+  useSettings(useShallow(({ region, relief, print, view }) => ({ region, relief, print, view })))
 
 /** UC1: the URL is populated on load, not only after the first change — `set` is what writes it back, and nothing calls `set` on mount. */
 if (typeof window !== 'undefined') {
