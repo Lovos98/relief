@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { assembleMosaic, sampleBilinear } from './mosaic'
 
-const tile = (v: number, size = 2) => new Float32Array(size * size).fill(v)
+/** 2×2 tile with distinct rows — row 0 = v, row 1 = v + 0.5 — so a row-flipped copy fails. */
+const tile = (v: number) => new Float32Array([v, v, v + 0.5, v + 0.5])
 
 describe('assembleMosaic', () => {
   it('stitches tiles row-major and fills missing tiles with 0', () => {
@@ -10,7 +11,12 @@ describe('assembleMosaic', () => {
     expect(missing).toBe(1)
     expect(mosaic.width).toBe(4)
     expect(mosaic.height).toBe(4)
-    expect(Array.from(mosaic.data)).toEqual([1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 0, 0, 3, 3, 0, 0])
+    expect(Array.from(mosaic.data)).toEqual([
+      1, 1, 2, 2,
+      1.5, 1.5, 2.5, 2.5,
+      3, 3, 0, 0,
+      3.5, 3.5, 0, 0,
+    ])
     expect(mosaic).toMatchObject({ x0: 10, y0: 20, z: 12 })
   })
 })
