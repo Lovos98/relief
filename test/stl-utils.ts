@@ -15,8 +15,14 @@ export function signedVolume(positions: Float32Array, indices: Uint32Array): num
   return v / 6
 }
 
-/** Every edge must appear exactly twice, once in each direction. */
-export function isWatertight(positions: Float32Array, indices: Uint32Array): boolean {
+/**
+ * Closed-mesh check (spec v1.1): every edge is used an even number of times with balanced
+ * orientation — as many forward as backward. Column geometry makes four faces meet along one
+ * vertical edge wherever two plateaus touch only at a corner, so 2+2 is legal, not just 1+1.
+ * Balance alone still catches a missing or double-wound face: 1+0, 2+1 and 3+1 all fail, and
+ * a balanced count is even and ≥ 2 by construction.
+ */
+export function isClosed(positions: Float32Array, indices: Uint32Array): boolean {
   const key = (i: number) => `${positions[i * 3]!.toFixed(4)},${positions[i * 3 + 1]!.toFixed(4)},${positions[i * 3 + 2]!.toFixed(4)}`
   const edges = new Map<string, number>()
   for (let t = 0; t < indices.length; t += 3) {
@@ -27,9 +33,8 @@ export function isWatertight(positions: Float32Array, indices: Uint32Array): boo
     }
   }
   for (const [d, n] of edges) {
-    if (n !== 1) return false
     const [p, q] = d.split('|')
-    if (edges.get(`${q}|${p}`) !== 1) return false
+    if (edges.get(`${q}|${p}`) !== n) return false
   }
   return true
 }

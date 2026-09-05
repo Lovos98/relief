@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isWatertight, signedVolume, triangleCount } from '../../test/stl-utils'
+import { isClosed, signedVolume, triangleCount } from '../../test/stl-utils'
 import { buildRelief, quantise } from './relief'
 import type { Raster, ReliefParams } from './types'
 
@@ -19,17 +19,17 @@ describe('quantise', () => {
 })
 
 describe('buildRelief (columns)', () => {
-  it('a flat 2×2 raster is one closed box: 12 triangles, base+plate high', () => {
+  it('a flat 2×2 raster is one closed box: 32 triangles, base high', () => {
     const g = buildRelief(raster(2, 2, () => 100), P)
     expect(g.plateauCount).toBe(1)
     expect(triangleCount(g)).toBe(2 * (4 + 4 + 8))   // 4 tops, 4 bottoms, 8 boundary wall segments (2 per side)
-    expect(isWatertight(g.positions, g.indices)).toBe(true)
+    expect(isClosed(g.positions, g.indices)).toBe(true)
     expect(signedVolume(g.positions, g.indices)).toBeCloseTo(2 * 2 * (P.baseMM + 0), 6)
   })
   it('a two-level step adds one inner wall and the right volume', () => {
     const g = buildRelief(raster(2, 1, (x) => x * 10), P)   // plateaus 0 and 1
     expect(g.plateauCount).toBe(2)
-    expect(isWatertight(g.positions, g.indices)).toBe(true)
+    expect(isClosed(g.positions, g.indices)).toBe(true)
     const expected = 1 * 1 * P.baseMM + 1 * 1 * (P.baseMM + P.plateMM)
     expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expected, 6)
   })
@@ -37,10 +37,17 @@ describe('buildRelief (columns)', () => {
     const size = 9
     const r = raster(size, size, (x, y) => 10 * Math.min(x, y, size - 1 - x, size - 1 - y))
     const g = buildRelief(r, P)
-    expect(isWatertight(g.positions, g.indices)).toBe(true)
+    expect(isClosed(g.positions, g.indices)).toBe(true)
     let expected = 0
     for (let i = 0; i < size * size; i++) expected += P.cellMM * P.cellMM * (P.baseMM + Math.floor(r.data[i]! / P.stepM) * P.plateMM)
     expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expected, 4)
+  })
+  it('diagonal plateau contact stays closed', () => {
+    const g = buildRelief(raster(2, 2, (x, y) => ((x + y) % 2 === 0 ? 0 : 10)), P)   // plateaus 0/1 checkerboard
+    expect(isClosed(g.positions, g.indices)).toBe(true)
+    expect(signedVolume(g.positions, g.indices)).toBeCloseTo(2 * P.baseMM + 2 * (P.baseMM + P.plateMM), 6)
+    const holed = g.indices.slice(0, g.indices.length - 6)   // drop the last wall quad: 6 indices, 2 triangles
+    expect(isClosed(g.positions, holed)).toBe(false)
   })
   it('positions are in millimetres with X east and Z south', () => {
     const g = buildRelief(raster(3, 2, () => 0), { ...P, cellMM: 0.5 })
