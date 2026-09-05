@@ -44,8 +44,12 @@ describe('web-mercator tile maths', () => {
     expect(centre.x).toBeLessThan(r.x1 + 1)
   })
   it('rotation widens the covered range, never narrows it', () => {
-    const a = regionTiles(LEUVEN, 12)
-    const b = regionTiles({ ...LEUVEN, rotationDeg: 45 }, 12)
-    expect(b.x1 - b.x0).toBeGreaterThanOrEqual(a.x1 - a.x0)
+    // 25 km, not 8: at 8 km the 0.648 and 0.916 tile half-spans both floor to the same
+    // range, so tile quantisation would hide a missing rotation. At 25 km the widening
+    // is 2.03 → 2.86 half-tiles, which crosses two boundaries on each axis.
+    const a = regionTiles({ ...LEUVEN, sizeKm: 25, rotationDeg: 0 }, 12)
+    const b = regionTiles({ ...LEUVEN, sizeKm: 25, rotationDeg: 45 }, 12)
+    expect(b.x1 - b.x0).toBeGreaterThan(a.x1 - a.x0)
+    expect(b.y1 - b.y0).toBeGreaterThan(a.y1 - a.y0)
   })
 })
