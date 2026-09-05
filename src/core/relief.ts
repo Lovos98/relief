@@ -2,6 +2,7 @@ import { gaussianBlur } from './smooth'
 import type { Raster, ReliefGeometry, ReliefParams } from './types'
 
 export function quantise(r: Raster, stepM: number) {
+  if (r.data.length === 0) throw new Error(`quantise: empty raster (${r.width}×${r.height}), nothing to quantise`)
   let hMin = Infinity, hMax = -Infinity
   for (const v of r.data) { if (v < hMin) hMin = v; if (v > hMax) hMax = v }
   const plateaus = new Uint16Array(r.data.length)
@@ -31,9 +32,12 @@ class Sink {
 /**
  * Every cell becomes a column from y=0 to its plateau top. Faces are emitted per cell and,
  * for walls, per plate level (level 0 = the base plane, level 1 = baseMM, level k+1 =
- * baseMM + k·plateMM). That segmentation is what makes the mesh watertight in the strict
- * sense: a wall next to a taller wall is split at every level the taller one is, so every
- * edge is shared by exactly two faces — no T-junctions. Side walls exist only where a
+ * baseMM + k·plateMM). That segmentation, plus a bottom quad per cell rather than one big
+ * plate, is what keeps the mesh closed (spec v1.1): every edge is used an even number of
+ * times with balanced orientation. A wall next to a taller wall is split at every level the
+ * taller one is, so no T-junction is ever created. Not every edge is shared by exactly two
+ * faces: where two plateaus touch only at a corner, four walls meet along one vertical edge.
+ * That is inherent to column geometry and accepted by slicers. Side walls exist only where a
  * neighbour differs (from the lower level to the higher) and along the outer boundary
  * (from level 0). No two faces share vertices, so the result is flat-shaded.
  */

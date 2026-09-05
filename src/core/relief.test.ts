@@ -16,6 +16,9 @@ describe('quantise', () => {
     expect(Array.from(q.plateaus)).toEqual([0, 1, 2, 3])
     expect(q).toMatchObject({ hMin: 0, hMax: 30, plateauCount: 4 })
   })
+  it('rejects an empty raster', () => {
+    expect(() => quantise(raster(0, 0, () => 0), 10)).toThrow(/empty raster/i)
+  })
 })
 
 describe('buildRelief (columns)', () => {
@@ -48,6 +51,19 @@ describe('buildRelief (columns)', () => {
     expect(signedVolume(g.positions, g.indices)).toBeCloseTo(2 * P.baseMM + 2 * (P.baseMM + P.plateMM), 6)
     const holed = g.indices.slice(0, g.indices.length - 6)   // drop the last wall quad: 6 indices, 2 triangles
     expect(isClosed(g.positions, holed)).toBe(false)
+  })
+  it('top faces carry region UVs, walls and bottom carry 0,0', () => {
+    const g = buildRelief(raster(2, 2, () => 100), P)
+    expect(g.uvs.length).toBe((g.positions.length / 3) * 2)
+    const quadUv = (q: number) => Array.from(g.uvs.slice(q * 8, q * 8 + 8))
+    // Emission order is per cell — top, bottom, then whichever walls that cell owns — so the
+    // four tops are quads 0, 4, 8, 12 and the four bottoms 1, 5, 9, 13, not two solid blocks.
+    // Flat 2×2: cell(0,0) also emits west+north walls, (0,1) east+north, (1,0) south+west, (1,1) east+south.
+    expect(quadUv(0)).toEqual([0, 1, 0, 0.5, 0.5, 0.5, 0.5, 1])   // top of cell (0,0): [j/w, 1−i/h] …
+    expect(quadUv(4)).toEqual([0.5, 1, 0.5, 0.5, 1, 0.5, 1, 1])   // top of cell (0,1)
+    const zeroes = new Array(8).fill(0)
+    for (const q of [1, 5, 9, 13]) expect(quadUv(q)).toEqual(zeroes)                 // bottoms
+    for (const q of [2, 3, 6, 7, 10, 11, 14, 15]) expect(quadUv(q)).toEqual(zeroes)  // walls
   })
   it('positions are in millimetres with X east and Z south', () => {
     const g = buildRelief(raster(3, 2, () => 0), { ...P, cellMM: 0.5 })
