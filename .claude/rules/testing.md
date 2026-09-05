@@ -20,7 +20,7 @@ paths:
 | Layer             | What                                                                                                                                                             | Tooling            |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | Unit, `core/`     | Known rasters — flat, ramp, pyramid, saddle, two-level step — with exact plateau counts, triangle counts and volumes. Terrarium decode against hand-computed pixels. Geo math against published tile coordinates. Resample + rotation round-trips. Tile plan for every bed preset and the override rule | Vitest, no doubles |
-| Export round-trip | Parse the produced STL back: triangle count matches, every edge is shared by exactly two triangles (watertight), volume equals Σ column volumes from the raster. Zip contains one entry per tile with the expected names | Vitest             |
+| Export round-trip | Parse the produced STL back: triangle count matches, closed: every edge used an even number of times with balanced orientation; four-face edges at diagonal plateau contacts allowed, volume equals Σ column volumes from the raster. Zip contains one entry per tile with the expected names | Vitest             |
 | Worker contract   | `handle(msg)` called directly: typed arrays of the expected lengths come back, and a second build while one is running is queued, not lost                        | Vitest             |
 | Purity guard      | Fails if any file under `core/` imports `react`, `three`, `zustand`, or references `window` / `document`                                                          | Vitest             |
 | End-to-end        | Load the app with fixture tiles served locally, wait for the relief, change step, assert the plateau count in the overlay, export, assert a non-empty download with a valid STL header and the expected triangle count | Playwright         |
@@ -28,7 +28,7 @@ paths:
 ## Required tests
 
 - Every new `core/` function: known-raster cases with exact expected values, plus the degenerate input (empty, flat, single cell).
-- Every new vertex generator: watertightness, triangle count and volume on the same fixture rasters as the existing one.
+- Every new vertex generator: closedness (`isClosed` in `test/stl-utils.ts`), triangle count and volume on the same fixture rasters as the existing one.
 - Every new settings key: URL round-trip (hydrate → write back → same string) and a clamp case for an out-of-range value.
 - Every new worker message type: `handle()` called directly, happy path and the queued-second-build case.
 - Every bug fix: regression test that fails before the fix and passes after.
