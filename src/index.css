@@ -1,2 +1,18 @@
 @import "tailwindcss";
+
+/* Semantic tokens (frontend rules): the viewport and the panel share one dark system. */
+@theme {
+  --color-canvas: #161616;
+  --color-panel: #1f1f22;
+  --color-control: #2e2e32;
+  --color-line: #34343a;
+  --color-ink: #e6e6e6;
+  --color-dim: #9a9aa0;
+  --color-derived: #6e6e74;
+  --color-accent: #4a7c59;
+  --color-accent-strong: #5e9a70;
+  --color-warn: #c98a2b;
+  --color-danger: #d0453c;
+}
+
 html, body, #root { height: 100%; margin: 0; }
