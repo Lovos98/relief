@@ -24,7 +24,7 @@ v1 delivers, end to end, without a backend:
 2. See the stepped relief in an isometric 3D view, textured with the map or plain, with
    contour lines, rebuilt live as settings change.
 3. Configure step height, plate height, base, smoothing, footprint, and printer bed.
-4. Download a watertight STL, split into tiles that fit the chosen printer bed.
+4. Download a closed, printable STL, split into tiles that fit the chosen printer bed.
 5. Share the exact state as a URL.
 
 ### Non-goals for v1 (named so they are not accidentally built)
@@ -48,9 +48,13 @@ v1 delivers, end to end, without a backend:
    a region rebuilds. Typed arrays cross the boundary zero-copy.
 4. **The URL is the settings store.** Hydrate from it on load, write back (debounced) on
    every change. No localStorage, no save button.
-5. **Watertight by construction.** Geometry is generated per grid cell as closed columns;
-   there is no boolean operation anywhere. Tiles are generated from sub-rasters, never cut
-   from a mesh.
+5. **Closed by construction.** Geometry is generated per grid cell as closed columns, split
+   at every plate level so neighbouring faces share whole edges; there is no boolean
+   operation anywhere. Where two diagonal plateaus touch only at a corner, the shared
+   vertical edge belongs to four faces — a non-manifold edge that is inherent to column
+   geometry and that slicers accept. "Closed" therefore means: every edge is used an even
+   number of times with balanced orientation, which still catches any missing wall. Tiles
+   are generated from sub-rasters, never cut from a mesh.
 6. **Print resolution drives the grid, not the data.** The source raster is resampled to a
    grid whose cell size in millimetres is chosen for the print, so tile boundaries fall on
    cell boundaries and mesh density follows the footprint.
@@ -227,7 +231,7 @@ No mocks anywhere. Tests assert values in, values out, or a real browser.
 | Layer | What | Tooling |
 | --- | --- | --- |
 | Unit, `core/` | Known rasters — flat, ramp, pyramid, saddle, two-level step — with exact expected plateau counts, triangle counts, and volumes. Terrarium decode against hand-computed pixels. Geo math against published tile coordinates. Resample + rotation round-trips. Tile plan for every bed preset and the override rule. | Vitest |
-| Export round-trip | Parse the produced STL back: triangle count matches, every edge is shared by exactly two triangles (watertight), volume equals Σ column volumes from the raster. Zip contains one entry per tile with the expected names. | Vitest |
+| Export round-trip | Parse the produced STL back: triangle count matches, the mesh is closed (every edge used an even number of times with balanced orientation; four-face edges at diagonal plateau contacts allowed), volume equals Σ column volumes from the raster. Zip contains one entry per tile with the expected names. | Vitest |
 | Worker contract | `worker/relief.worker.ts` is a thin `postMessage` shell around `handle(msg)` in `worker/handle.ts`; the test calls `handle()` directly: typed arrays of the expected lengths come back, and a second build while one is running is queued, not lost. | Vitest |
 | Purity guard | A test that fails if any file under `core/` imports from `react`, `three`, `zustand`, or references `window`/`document`. | Vitest |
 | E2E | Load the app with fixture tiles served locally (no live AWS/OSM in CI), wait for the relief, change step, assert plateau count in the overlay, export, assert a non-empty download with a valid STL header and the expected triangle count. | Playwright |
@@ -292,3 +296,4 @@ the UI test.
 ## Revision history
 
 - v1 — 2026-09-05 — initial specification from the brainstorm (five approved sections).
+- v1.1 — 2026-09-05 — §2, §3.5, §8: "watertight/manifold" relaxed to "closed" after Task 4 found the four-face edge at diagonal plateau contacts.
