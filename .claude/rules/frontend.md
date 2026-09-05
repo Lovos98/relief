@@ -11,7 +11,7 @@ paths:
 ## Layering
 
 - Dependency direction is `ui → store → worker → core`, plus `scene → store`.
-- Components read zustand stores. They never import `src/worker/` and never import `src/core/` directly.
+- Components read zustand stores. They never import `src/worker/`. Pure helpers from `src/core/` (`derive`, `regionCorners`, `tilePlan`) may be imported — CLAUDE.md §4 and `test/architecture.test.ts` allow `ui → core` and `scene → core`.
 - `src/core/` imports nothing from the other folders — no React, no three, no zustand, no `window`, no `document`, no `fetch`. The architecture test enforces this.
 - `src/worker/relief.worker.ts` holds no logic. It is a `postMessage` shell around `handle()` in `src/worker/handle.ts`.
 
