@@ -44,7 +44,7 @@ paths:
 - Prefer composition over props bloat.
 - Lift state only when needed; favor co-location.
 - One concern per file; large files (> 400 lines) are a signal to split.
-- Tests use Testing Library to assert behavior, never implementation details.
+- No component unit tests. UI is verified by Playwright E2E and the Playwright MCP golden path (`verify-ui-changes` skill) — spec §8 makes the E2E run the UI test, and Vitest runs in a node environment collecting `.test.ts` only. A component that wants a unit test is holding logic that belongs in `src/core/` or `src/store/`.
 - **Component-exists check BEFORE building any UI control.** Before writing a new
   control, dialog, list, or any reusable-looking piece of UI: grep `src/ui/` for an
   existing component that covers it. Found one → use it, extending only if needed.

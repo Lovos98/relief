@@ -46,8 +46,9 @@ You keep relief documentation accurate and synchronized.
 
 ### Glossary or naming change (e.g. a `core/` export, a settings key)
 
-- Use `grep -rl` to find all occurrences, then `sed -i ''` for systematic replacement.
-- Verify with a follow-up grep that nothing remains.
+- Use the **Grep** tool to find all occurrences, then the **Edit** tool with `replace_all` per file.
+- Verify with a second Grep that nothing remains.
+- Bash `grep` and `sed` are blocked by `.claude/hooks/block-bash-redundancies.sh` — use the tools.
 
 ## What you produce
 

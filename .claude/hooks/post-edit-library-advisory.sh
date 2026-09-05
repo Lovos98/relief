@@ -26,19 +26,14 @@ if [[ -z "$DIFF" ]]; then
   DIFF=$(grep -n "^import" "$FILE" 2>/dev/null || true)
 fi
 
-# Libraries of interest
-declare -A LIB_NAMES=(
-  ["react"]="react"
-  ["three"]="three"
-  ["@react-three/fiber"]="@react-three/fiber"
-  ["@react-three/drei"]="@react-three/drei"
-  ["zustand"]="zustand"
-)
+# Libraries of interest. Plain arrays, not `declare -A`: macOS ships bash 3.2,
+# which rejects associative arrays and collapses every key to index 0.
+LIBS_OF_INTEREST="react three @react-three/fiber @react-three/drei zustand"
 
 TRIGGERED=()
-for pattern in "${!LIB_NAMES[@]}"; do
+for pattern in $LIBS_OF_INTEREST; do
   if echo "$DIFF" | grep -q "import.*['\"]${pattern}"; then
-    TRIGGERED+=("${LIB_NAMES[$pattern]}")
+    TRIGGERED+=("${pattern}")
   fi
 done
 

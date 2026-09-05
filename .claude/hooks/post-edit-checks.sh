@@ -38,9 +38,7 @@ if [[ ! "$FILE" =~ \.(test|spec)\. ]]; then
 
   TEST_FILE=""
   for pattern in \
-    "${DIR}/__tests__/${BASENAME}.test.tsx" \
     "${DIR}/__tests__/${BASENAME}.test.ts" \
-    "${DIR}/${BASENAME}.test.tsx" \
     "${DIR}/${BASENAME}.test.ts"; do
     if [[ -f "$pattern" ]]; then
       TEST_FILE="$pattern"

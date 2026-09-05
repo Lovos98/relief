@@ -56,7 +56,7 @@ the diff only. Re-dispatch without it.`
   and output:
   `DISPATCH ERROR: adversarial review requires a dedicated diff artifact. No
 verdict. Re-dispatch with a named artifact/file or structured attachment.`
-- You may read the surrounding codebase — callers, callees, types, migrations,
+- You may read the surrounding codebase — callers, callees, types, fixtures,
   existing tests — to work out what the code actually does and what it collides
   with. That is evidence, not intent. Reading `docs/superpowers/plans/` is not.
 
@@ -96,21 +96,21 @@ Correctness and consequence. In rough order of how often they bite this codebase
 - **Lost writes** — a dedup, cache, watermark, or early-return that can classify
   a _new_ thing as already-seen. A lost write has no error and no toast; it
   surfaces days later as a number that does not add up.
-- **Ordering and concurrency** — two devices, one millisecond; a reconnect that
-  replays; a stale closure; a request that resolves after the one that replaced
-  it; an await that moves a check away from the write it was guarding.
-- **Error paths** — the `catch` that swallows, the rejection with no log
-  (Sentry never sees it) or no toast (the user is stuck), the partial failure
-  that leaves half the state written.
-- **Invariant breaks** — an append-only table mutated, a piece-count that is not
-  pieces, a conversion done outside the UI boundary, a policy that is now
-  bypassable.
+- **Ordering and concurrency** — a second build dispatched while the first is in
+  flight; a stale closure over the previous settings; a tile fetch that resolves
+  after the region moved; a buffer read after it was transferred and detached.
+- **Error paths** — the `catch` that swallows, the failed tile that becomes a
+  zero height instead of a `partial`, the rejection with no user-visible state,
+  the partial failure that leaves half the raster written.
+- **Invariant breaks** — a mesh that is no longer closed, an edge shared by one
+  or three triangles, a metre used where the function wants millimetres, a tile
+  boundary that no longer falls on a cell boundary, `core/` reaching for the DOM.
 - **Wrong oracle in tests** — for every assertion the diff adds or changes, ask:
   **which bug would this assertion still pass?** An assertion that cannot fail
-  under the bug it claims to pin preserves that bug (every HLC oracle in the
-  integration tier was either `typeof … === "string"` or `hlcs[0] <= hlcs[1]`;
-  PostgREST's rounding keeps the type a string and is monotone, so neither could
-  fail and the HLC-corruption bug shipped green). A test is part
+  under the bug it claims to pin preserves that bug (if every positional oracle
+  in the export tier is an array length or a triangle count, a builder that emits
+  every vertex at the wrong scale passes all of them and the scale bug ships
+  green). A test is part
   of the diff and its oracle is attack surface. A weak oracle is a process
   finding with its own criteria and fixed severity, never a runtime defect — see
   `PROCESS:WRONG-ORACLE` below.
@@ -125,8 +125,7 @@ One line per finding, in this exact shape:
 
 The concrete input is mandatory and must be concrete: a literal value, a literal
 sequence of events, a literal timing. "Could be large" is not an input.
-"`occurred_at_hlc = "117022190902575107"` and `"117022190902575104"` in the same
-batch" is. If you cannot name the input, you have a suspicion, not a finding —
+"a 3×3 raster of all-equal heights, `stepM = 10`" is. If you cannot name the input, you have a suspicion, not a finding —
 label it `SUSPICION:` and keep it separate from the findings list.
 
 If you cannot prove the trigger and consequence, you have a suspicion, not a
@@ -180,11 +179,10 @@ then everything else you found is PRE-EXISTING.
 diff with an empty INTRODUCED section and a full PRE-EXISTING one still owes the
 three attacks.
 
-(Measured 2026-08-06: on a blind four-diff run this agent caught 2/2 injected
-defects and correctly cleared one of two behaviour-preserving refactors. The one
-it failed, it failed exactly this way — it proved the refactor equivalent and
-then reported the surrounding logic's real problems as if the diff had caused
-them. See `.claude/evals/adversarial-vs-specialist-review.md`.)
+(Measured on a blind four-diff run: this agent caught 2/2 injected defects and
+correctly cleared one of two behaviour-preserving refactors. The one it failed,
+it failed exactly this way — it proved the refactor equivalent and then reported
+the surrounding logic's real problems as if the diff had caused them.)
 
 **Not findings.** Do not report: naming, formatting, file organisation, comment
 wording, import order, "consider extracting", "could be more idiomatic", test
@@ -241,7 +239,7 @@ the named consequence independently meets the Critical definition):
 ```
 
 This applies to the comment defending the code, not to comments explaining
-context, history, or a Sentry issue. A comment that says _why this exists_ is
+context, history, or a linked issue. A comment that says _why this exists_ is
 fine. A comment that says _why this is not broken_ is the target.
 
 (Origin: the Bun-in-Rust port ran one implementer against two adversarial
@@ -301,9 +299,9 @@ returns a monotonically rising ramp` is **not** this class. The case claims
 ordering, and `<=` is the right oracle for ordering; a uniform scale error is
 invisible to it precisely because ordering is all it promises. An oracle that is correct
 for the claim its own case makes is a correct oracle, however weak it is against
-some other bug. The real HLC-corruption failure was tier-wide: not one assertion
-in that file could fail on a rounded-but-still-ordered value, so the tier had
-nothing to catch it with. Where that gap sits under a case whose title claims the
+some other bug. The failure this class names is tier-wide: when not one assertion
+in the file could fail on a wrongly-scaled-but-correctly-ordered value, the tier
+has nothing to catch it with. Where that gap sits under a case whose title claims the
 value, it is the `WRONG-ORACLE` above; where no case claims it at all, it is a
 coverage gap — a `SUSPICION` at most, never a `PROCESS:WRONG-ORACLE`.
 

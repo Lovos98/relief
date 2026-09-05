@@ -14,8 +14,8 @@ You do NOT review geometry correctness, print-scale math, or performance charact
 
 ## Project conventions to enforce
 
-- **`~/.claude/rules/typescript/coding-style.md`** — explicit types on public APIs, `interface` for object shapes, `type` for unions, no `any`, no `@ts-ignore`, named props on React components, immutable updates via spread.
-- **`~/.claude/rules/typescript/security.md`** — no hardcoded secrets, env-var-based config.
+- **Explicit types on public APIs**; `interface` for object shapes, `type` for unions; no `any`, no `@ts-ignore`; named props on React components; immutable updates via spread.
+- **No hardcoded secrets.** This repo is public and has no backend — a literal key or token in source is a finding regardless of what it opens.
 - **`CLAUDE.md` (root)** — the project map (§4), module boundaries and `core/` purity, and the engineering loop (§14).
 - **`.claude/rules/testing.md`, `.claude/rules/frontend.md`** — area-specific TypeScript expectations.
 

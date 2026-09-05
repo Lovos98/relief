@@ -41,7 +41,7 @@ Required (flag **High** if missing):
 Required (flag **High** if missing):
 
 - The component reads from a store; it does not import `src/core/` or `src/worker/` directly
-- A sibling `*.test.tsx` for any component holding non-trivial logic (parsing, formatting, derived values). Pure layout needs no unit test — the E2E run covers it
+- No component unit test. UI is verified by Playwright E2E and the Playwright MCP golden path (`verify-ui-changes`) — Vitest runs in a node environment and collects `.test.ts` only. Logic worth unit-testing does not belong in a component: move it to `src/core/` or `src/store/` and test it there
 
 ## How to check
 
@@ -59,11 +59,9 @@ Required (flag **High** if missing):
    ls <expected-path> 2>/dev/null && echo "EXISTS" || echo "MISSING"
    ```
 
-4. For content checks (purity, transfer list), grep the file:
-   ```bash
-   grep -nE "^import .*(react|three|zustand)" src/core/<name>.ts
-   grep -n "postMessage" src/worker/relief.worker.ts
-   ```
+4. For content checks (purity, transfer list), use the **Grep** tool — Bash `grep` is blocked by `.claude/hooks/block-bash-redundancies.sh`:
+   - `pattern: "^import .*(react|three|zustand)"`, `path: "src/core/<name>.ts"`, `output_mode: "content"`
+   - `pattern: "postMessage"`, `path: "src/worker/relief.worker.ts"`, `output_mode: "content"`
 
 ## Output format
 

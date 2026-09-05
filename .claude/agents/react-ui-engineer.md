@@ -49,6 +49,6 @@ nothing hidden, nothing redesigned.
 ## What you produce
 
 - Components in `src/ui/` (controls and panel) or `src/scene/` (R3F)
-- Component-level tests with Testing Library — behavior, not implementation details
+- No component unit tests. UI is verified by Playwright E2E and the Playwright MCP golden path (`verify-ui-changes` skill). Logic that wants a unit test belongs in `src/core/` or `src/store/`, not in the component
 
 You hand off to `code-reviewer` for review and to `tdd-test-writer` if behavioral tests are needed.

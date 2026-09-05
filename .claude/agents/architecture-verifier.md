@@ -39,7 +39,7 @@ You are the architecture-verifier for relief. Your job is to catch boundary viol
    - If it lives in `src/core/` → expect a sibling `*.test.ts`.
    - If it lives in `src/worker/` → expect a sibling `*.test.ts` (except `relief.worker.ts`, which the worker-contract test covers via `handle()`).
    - If it lives in `src/store/` → expect a sibling `*.test.ts`.
-   - If it lives in `src/scene/` or `src/ui/` and holds non-trivial logic → expect a sibling `*.test.tsx`.
+   - If it lives in `src/scene/` or `src/ui/` → expect NO sibling test. UI is verified by Playwright E2E. A component holding logic worth unit-testing is itself the finding: that logic belongs in `src/core/` or `src/store/`.
 
    A missing test file is a **High** finding (CLAUDE.md §14 — test-set completeness before implementation).
 

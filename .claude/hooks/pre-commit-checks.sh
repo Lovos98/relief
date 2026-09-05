@@ -9,6 +9,15 @@ set -euo pipefail
 # arrive as `cd <worktree> && git commit ...`; checking the session
 # project dir instead would gate this commit on another checkout's state.
 INPUT=$(cat 2>/dev/null || true)
+
+# Only react to git commit invocations. The settings.json matcher is the tool
+# NAME ("Bash"), not the command, so without this guard every `ls` pays a full
+# typecheck + lint + test run. Matches both `git commit ...` and `cd <dir> && git commit ...`.
+COMMAND=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""')
+if [[ ! "$COMMAND" =~ (^|[\;\&\|][[:space:]]*)git[[:space:]]+commit ]]; then
+  exit 0
+fi
+
 TARGET_DIR=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""' \
   | sed -n 's/^cd[[:space:]]\{1,\}\([^;&|]*\).*/\1/p' | head -1 | xargs)
 TARGET_DIR="${TARGET_DIR/#\~/$HOME}"
@@ -55,7 +64,7 @@ fi
 # RED commits produced by tdd-test-writer. The file is created before
 # the commit and removed immediately after by the agent. TypeScript and
 # ESLint still run so the test code itself is type-checked.
-# The sentinel is gitignored (see .gitignore) — it must never be committed.
+# The sentinel is gitignored (`.gitignore`) — it must never be committed.
 if [[ -f ".tdd-red-commit" ]]; then
   : # skip Vitest — intentional RED commit by tdd-test-writer
 elif ! TEST_OUTPUT=$(pnpm test --silent 2>&1); then
