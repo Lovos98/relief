@@ -1,3 +1,4 @@
+import { contourSegments } from './contours'
 import { gaussianBlur } from './smooth'
 import type { ColumnGeometry, Prepared, Raster, ReliefGeometry, ReliefParams } from './types'
 
@@ -136,5 +137,5 @@ export function columns(prep: Prepared, p: ReliefParams): ColumnGeometry {
 
 export function buildRelief(input: Raster, p: ReliefParams): ReliefGeometry {
   const prep = prepare(input, p)
-  return { ...columns(prep, p), contours: new Float32Array(0) }   // Task 5 fills contours
+  return { ...columns(prep, p), contours: contourSegments(prep, p) }
 }
