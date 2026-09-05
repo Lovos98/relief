@@ -5,3 +5,6 @@ coverage
 .superpowers
 *.tsbuildinfo
 .tdd-red-commit
+test-results
+playwright-report
+blob-report
