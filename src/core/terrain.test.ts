@@ -17,4 +17,13 @@ describe('decodeTerrarium', () => {
     expect(h.length).toBe(4)
     expect(h[3]).toBe(3)
   })
+  it('throws on a buffer one pixel short instead of decoding NaN', () => {
+    const short = pixels([128, 0, 0], [128, 1, 0], [128, 2, 0], [128, 3, 0])
+    expect(() => decodeTerrarium(short, 5, 1)).toThrow(/expected 20 bytes.*got 16/)
+  })
+  it('sizes the output from width*height, not from the buffer length', () => {
+    const long = pixels([128, 0, 0], [128, 1, 0], [128, 2, 0], [128, 3, 0])
+    const h = decodeTerrarium(long, 2, 1)
+    expect(Array.from(h)).toEqual([0, 1])
+  })
 })
