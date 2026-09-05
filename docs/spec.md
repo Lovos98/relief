@@ -220,9 +220,10 @@ nothing from the other folders. Components never talk to the worker directly.
 
 ### 7.1 Relief algorithm (`core/relief.ts`)
 
-1. **Resample** the fetched mosaic to the print grid: cell size 0.5 mm on the print, so an
-   A3 footprint is 594 × 594 cells and a 2 × 2 tile plan gives 297 × 297 per tile. Bilinear,
-   rotation applied here.
+1. **Resample** the fetched mosaic to the print grid: the cell is `footprintMM / gridN` per
+   §4.2, which is 0.5 mm exactly whenever the tile plan divides the grid — an A3 footprint is
+   594 × 594 cells and a 2 × 2 tile plan gives 297 × 297 per tile. Bilinear, rotation applied
+   here.
 2. **Smooth** (optional): Gaussian blur with σ in cells. Removes 30 m staircase noise
    before quantising; without it plateau edges fray.
 3. **Quantise**: `plateau = floor((h − hMin) / stepM)`.
@@ -313,3 +314,4 @@ the UI test.
 - v1.1 — 2026-09-05 — §2, §3.5, §8: "watertight/manifold" relaxed to "closed" after Task 4 found the four-face edge at diagonal plateau contacts.
 - v1.2 — 2026-09-05 — §4.3 ready.missing; §5 UC6 latency target staged; after the final review.
 - v1.3 — 2026-09-05 — §2, §4.1, §4.2, §5, §6, §7, §11: edges/median to v2; tile plan per axis and grid rule; rotation resamples; interim centre steppers and hint copy; module split for tiled export. Before plan 2.
+- v1.4 — 2026-09-06 — §7.1 step 1 defers the cell size to §4.2's gridN rule. After plan 2.
