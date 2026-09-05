@@ -15,12 +15,20 @@ export type ReliefParams = {
   smoothSigma: number // gaussian sigma in cells; 0 disables
 }
 
-/** Non-indexed-style buffers: every face has its own vertices (flat shading, easy watertight checks). */
-export type ReliefGeometry = {
+/** Smoothed raster plus its quantisation. Tiles are cropped from one Prepared so every tile shares hMin and the plateau count. */
+export type Prepared = { raster: Raster; plateaus: Uint16Array; hMin: number; hMax: number; plateauCount: number }
+
+/** Non-indexed-style buffers: every face has its own vertices (flat shading, easy closedness checks). */
+export type ColumnGeometry = {
   positions: Float32Array  // xyz per vertex, mm; X east, Y up, Z south
   indices: Uint32Array     // 3 per triangle, outward-facing CCW
   uvs: Float32Array        // 2 per vertex; top faces map onto the region, walls are 0,0
   plateauCount: number
   hMin: number
   hMax: number
+  volumeMM3: number        // Σ cell² · column height — what the print will weigh
+}
+
+export type ReliefGeometry = ColumnGeometry & {
+  contours: Float32Array   // xyz pairs (line segments), mm; display only — see contours.ts
 }

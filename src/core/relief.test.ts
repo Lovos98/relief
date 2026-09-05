@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isClosed, signedVolume, triangleCount } from '../../test/stl-utils'
-import { buildRelief, quantise } from './relief'
+import { buildRelief, columns, prepare, quantise } from './relief'
 import type { Raster, ReliefParams } from './types'
 
 const raster = (w: number, h: number, f: (x: number, y: number) => number): Raster => {
@@ -35,6 +35,32 @@ describe('buildRelief (columns)', () => {
     expect(isClosed(g.positions, g.indices)).toBe(true)
     const expected = 1 * 1 * P.baseMM + 1 * 1 * (P.baseMM + P.plateMM)
     expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expected, 6)
+    expect(g.volumeMM3).toBeCloseTo(expected, 6)
+  })
+  it('[§7.1] a single cell is a box: 6 quads, 12 triangles, volume cell² · base', () => {
+    const g = buildRelief(raster(1, 1, () => 50), P)
+    expect(triangleCount(g)).toBe(12)
+    expect(isClosed(g.positions, g.indices)).toBe(true)
+    expect(g.volumeMM3).toBeCloseTo(P.baseMM, 6)
+    expect(g.positions.length).toBe(6 * 12)   // exactly filled: the count pass and the fill pass agree
+    expect(g.indices.length).toBe(6 * 6)
+  })
+  it('[§4.2] volumeMM3 equals the signed mesh volume', () => {
+    const size = 9
+    const r = raster(size, size, (x, y) => 10 * Math.min(x, y, size - 1 - x, size - 1 - y))
+    const g = buildRelief(r, P)
+    expect(g.volumeMM3).toBeCloseTo(signedVolume(g.positions, g.indices), 4)
+  })
+  it('prepare + columns is buildRelief; a cropped Prepared keeps the global hMin', () => {
+    const r = raster(4, 1, (x) => x * 10)                 // 0 10 20 30 → plateaus 0..3
+    const prep = prepare(r, P)
+    expect(prep.plateauCount).toBe(4)
+    expect(Array.from(prep.plateaus)).toEqual([0, 1, 2, 3])
+    const g = columns(prep, P)
+    expect(g.volumeMM3).toBeCloseTo(buildRelief(r, P).volumeMM3, 6)
+    // the east half alone, quantised on its own, would start at plateau 0; from the shared Prepared it keeps 2 and 3
+    const east: typeof prep = { ...prep, raster: { data: r.data.slice(2), width: 2, height: 1 }, plateaus: prep.plateaus.slice(2) }
+    expect(columns(east, P).volumeMM3).toBeCloseTo((P.baseMM + 2 * P.plateMM) + (P.baseMM + 3 * P.plateMM), 6)
   })
   it('volume equals the sum of column volumes for a pyramid', () => {
     const size = 9

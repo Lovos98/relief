@@ -12,12 +12,14 @@ export function toStl(g: { positions: Float32Array; indices: Uint32Array }, name
     const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!
     const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
-    const len = Math.hypot(nx, ny, nz) || 1
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
     nx /= len; ny /= len; nz /= len
     view.setFloat32(o, nx, true); view.setFloat32(o + 4, ny, true); view.setFloat32(o + 8, nz, true)
-    o += 12
-    for (const i of [a, b, c]) { view.setFloat32(o, p[i]!, true); view.setFloat32(o + 4, p[i + 1]!, true); view.setFloat32(o + 8, p[i + 2]!, true); o += 12 }
-    view.setUint16(o, 0, true); o += 2
+    view.setFloat32(o + 12, p[a]!, true); view.setFloat32(o + 16, p[a + 1]!, true); view.setFloat32(o + 20, p[a + 2]!, true)
+    view.setFloat32(o + 24, p[b]!, true); view.setFloat32(o + 28, p[b + 1]!, true); view.setFloat32(o + 32, p[b + 2]!, true)
+    view.setFloat32(o + 36, p[c]!, true); view.setFloat32(o + 40, p[c + 1]!, true); view.setFloat32(o + 44, p[c + 2]!, true)
+    view.setUint16(o + 48, 0, true)
+    o += 50
   }
   return buf
 }
