@@ -749,7 +749,8 @@ function rampMosaic(x0: number, y0: number, z: number, size = 64): Mosaic {
 
 const LAT = 50.883073, LON = 4.70106, Z = 12
 const centre = lonLatToTile(LON, LAT, Z)
-const mosaic = rampMosaic(Math.floor(centre.x), Math.floor(centre.y), Z, 1024)
+// Origin one tile north-west of the centre tile so the whole region sits inside the mosaic.
+const mosaic = rampMosaic(Math.floor(centre.x) - 1, Math.floor(centre.y) - 1, Z, 1024)
 
 describe('resampleRegion', () => {
   it('produces an n×n raster', () => {
@@ -770,8 +771,8 @@ describe('resampleRegion', () => {
   })
   it('the centre cell sits on the region centre', () => {
     const r = resampleRegion(mosaic, { lat: LAT, lon: LON, sizeKm: 2, rotationDeg: 0 }, 9)
-    const px = (centre.x - mosaic.x0) * 256
-    expect(r.data[4 * 9 + 4]).toBeCloseTo(px, 0)
+    const px = (centre.x - mosaic.x0) * 256 - 0.5   // pixel centres sit at +0.5
+    expect(r.data[4 * 9 + 4]).toBeCloseTo(px, 1)
   })
 })
 ```
@@ -793,8 +794,6 @@ export function resampleRegion(mosaic: Mosaic, region: Region, n: number): Raste
   const sizeM = region.sizeKm * 1000
   const theta = (region.rotationDeg * Math.PI) / 180
   const cos = Math.cos(theta), sin = Math.sin(theta)
-  const tileSize = mosaic.width / 1  // pixels per tile column are implicit in x0/y0 scaling below
-  void tileSize
   for (let i = 0; i < n; i++) {
     const north = sizeM * (0.5 - (i + 0.5) / n)
     for (let j = 0; j < n; j++) {
@@ -812,7 +811,7 @@ export function resampleRegion(mosaic: Mosaic, region: Region, n: number): Raste
 }
 ```
 
-Remove the two `tileSize` lines before committing — they are there only to make the 256 px assumption visible; the constant is the Terrarium tile size and `assembleMosaic` uses the same default.
+The `256` is the Terrarium tile size; `assembleMosaic` uses the same default.
 
 - [ ] **Step 5: Run tests, commit**
 
@@ -979,7 +978,7 @@ describe('buildRelief (columns)', () => {
   it('a flat 2×2 raster is one closed box: 12 triangles, base+plate high', () => {
     const g = buildRelief(raster(2, 2, () => 100), P)
     expect(g.plateauCount).toBe(1)
-    expect(triangleCount(g)).toBe(2 * 4 + 2 + 2 * 4)   // 4 tops, 1 bottom, 4 outer walls
+    expect(triangleCount(g)).toBe(2 * (4 + 4 + 8))   // 4 tops, 4 bottoms, 8 boundary wall segments (2 per side)
     expect(isWatertight(g.positions, g.indices)).toBe(true)
     expect(signedVolume(g.positions, g.indices)).toBeCloseTo(2 * 2 * (P.baseMM + 0), 6)
   })
@@ -1051,36 +1050,51 @@ class Sink {
 }
 
 /**
- * Every cell becomes a column from y=0 to its plateau top. Side walls exist only where a
- * neighbour differs (from the lower top to the higher) and along the outer boundary
- * (from 0 to the top). One bottom quad closes the solid. No two columns share vertices,
- * so the result is trivially watertight per tile and flat-shaded.
+ * Every cell becomes a column from y=0 to its plateau top. Faces are emitted per cell and,
+ * for walls, per plate level (level 0 = the base plane, level 1 = baseMM, level k+1 =
+ * baseMM + k·plateMM). That segmentation is what makes the mesh watertight in the strict
+ * sense: a wall next to a taller wall is split at every level the taller one is, so every
+ * edge is shared by exactly two faces — no T-junctions. Side walls exist only where a
+ * neighbour differs (from the lower level to the higher) and along the outer boundary
+ * (from level 0). No two faces share vertices, so the result is flat-shaded.
  */
 export function buildRelief(input: Raster, p: ReliefParams): ReliefGeometry {
   const r = p.smoothSigma > 0 ? gaussianBlur(input, p.smoothSigma) : input
   const { plateaus, hMin, hMax, plateauCount } = quantise(r, p.stepM)
   const { width: w, height: h } = r
-  const top = (i: number, j: number) => p.baseMM + plateaus[i * w + j]! * p.plateMM
-  const s = new Sink()
   const c = p.cellMM
+  /** Height of plate level k: 0 → base plane, 1 → top of the base, k → top of plateau k−1. */
+  const levelY = (k: number) => (k === 0 ? 0 : p.baseMM + (k - 1) * p.plateMM)
+  const level = (i: number, j: number) => plateaus[i * w + j]! + 1
+  const s = new Sink()
+
+  /** Wall in the X=x plane between z0..z1, from level a up to level b, one quad per level. */
+  const wallX = (x: number, z0: number, z1: number, a: number, b: number, facing: 1 | -1) => {
+    for (let k = a; k < b; k++) s.quad([x, levelY(k), z0], [x, levelY(k), z1], [x, levelY(k + 1), z1], [x, levelY(k + 1), z0], [facing, 0, 0])
+  }
+  /** Wall in the Z=z plane between x0..x1, from level a up to level b, one quad per level. */
+  const wallZ = (z: number, x0: number, x1: number, a: number, b: number, facing: 1 | -1) => {
+    for (let k = a; k < b; k++) s.quad([x0, levelY(k), z], [x1, levelY(k), z], [x1, levelY(k + 1), z], [x0, levelY(k + 1), z], [0, 0, facing])
+  }
 
   for (let i = 0; i < h; i++) {
     for (let j = 0; j < w; j++) {
-      const x0 = j * c, x1 = x0 + c, z0 = i * c, z1 = z0 + c, y = top(i, j)
+      const x0 = j * c, x1 = x0 + c, z0 = i * c, z1 = z0 + c
+      const L = level(i, j), y = levelY(L)
       s.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0],
         [[j / w, 1 - i / h], [j / w, 1 - (i + 1) / h], [(j + 1) / w, 1 - (i + 1) / h], [(j + 1) / w, 1 - i / h]])
-      // east edge
-      const yE = j + 1 < w ? top(i, j + 1) : 0
-      if (yE !== y) s.quad([x1, Math.min(y, yE), z0], [x1, Math.min(y, yE), z1], [x1, Math.max(y, yE), z1], [x1, Math.max(y, yE), z0], [y > yE ? 1 : -1, 0, 0])
-      // south edge
-      const yS = i + 1 < h ? top(i + 1, j) : 0
-      if (yS !== y) s.quad([x0, Math.min(y, yS), z1], [x1, Math.min(y, yS), z1], [x1, Math.max(y, yS), z1], [x0, Math.max(y, yS), z1], [0, 0, y > yS ? 1 : -1])
+      s.quad([x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1], [0, -1, 0])
+      // east: interior difference → wall from the lower level to the higher, facing the lower side
+      const LE = j + 1 < w ? level(i, j + 1) : 0
+      if (LE !== L) wallX(x1, z0, z1, Math.min(L, LE), Math.max(L, LE), L > LE ? 1 : -1)
+      // south
+      const LS = i + 1 < h ? level(i + 1, j) : 0
+      if (LS !== L) wallZ(z1, x0, x1, Math.min(L, LS), Math.max(L, LS), L > LS ? 1 : -1)
       // west and north boundaries
-      if (j === 0) s.quad([0, 0, z0], [0, 0, z1], [0, y, z1], [0, y, z0], [-1, 0, 0])
-      if (i === 0) s.quad([x0, 0, 0], [x1, 0, 0], [x1, y, 0], [x0, y, 0], [0, 0, -1])
+      if (j === 0) wallX(0, z0, z1, 0, L, -1)
+      if (i === 0) wallZ(0, x0, x1, 0, L, -1)
     }
   }
-  s.quad([0, 0, 0], [w * c, 0, 0], [w * c, 0, h * c], [0, 0, h * c], [0, -1, 0])
 
   return {
     positions: new Float32Array(s.pos), indices: new Uint32Array(s.idx), uvs: new Float32Array(s.uv),
@@ -1089,7 +1103,7 @@ export function buildRelief(input: Raster, p: ReliefParams): ReliefGeometry {
 }
 ```
 
-Note the east/south handling: an interior difference produces one wall belonging to whichever side is higher, facing the lower side; the boundary case (`yE = 0` at the last column) produces the outer east wall from 0 up. West and north boundaries are handled explicitly.
+Note the east/south handling: an interior difference produces one wall per plate level between the two tops, facing the lower side; at the last column/row the neighbour level is 0, which produces the outer east/south wall from the base plane up. West and north boundaries are handled explicitly. The bottom is one quad per cell so its edges match the per-cell wall segments above it.
 
 - [ ] **Step 6: Run tests, commit**
 
