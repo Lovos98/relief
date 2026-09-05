@@ -23,4 +23,17 @@ describe('settings store merge', () => {
     expect(region.lon).toBe(DEFAULTS.region.lon)
     expect(region.rotationDeg).toBe(DEFAULTS.region.rotationDeg)
   })
+
+  // App.tsx refetches on `region` identity. A new object here means every step change redownloads the tiles.
+  it('[§5 UC6] a relief patch keeps the region object identity', () => {
+    const before = useSettings.getState().region
+    useSettings.getState().set({ relief: { stepM: 20 } })
+    expect(useSettings.getState().region).toBe(before)
+  })
+
+  it('a region patch keeps the relief object identity', () => {
+    const before = useSettings.getState().relief
+    useSettings.getState().set({ region: { sizeKm: 12 } })
+    expect(useSettings.getState().relief).toBe(before)
+  })
 })

@@ -22,10 +22,10 @@ export function Overlay() {
         <div className="absolute left-0 top-0 h-0.5 bg-emerald-600 transition-[width]" style={{ width: `${(100 * terrain.done) / terrain.total}%` }} />
       )}
       {terrain.status === 'error' && (
-        <div className="absolute left-1/2 top-4 -translate-x-1/2 rounded bg-red-900/80 px-3 py-1 text-sm">{terrain.message}</div>
+        <div className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded bg-red-900/80 px-3 py-1 text-sm">{terrain.message}</div>
       )}
       {terrain.status === 'ready' && terrain.partial && (
-        <div className="absolute left-1/2 top-4 -translate-x-1/2 rounded bg-amber-900/80 px-3 py-1 text-sm">Partial data: some tiles were missing</div>
+        <div className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded bg-amber-900/80 px-3 py-1 text-sm">Partial data: some tiles were missing</div>
       )}
     </>
   )

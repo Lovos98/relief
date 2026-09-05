@@ -12,7 +12,12 @@ let writeTimer: number | undefined
 export const useSettings = create<SettingsStore>((set, get) => ({
   ...parseSettings(typeof window === 'undefined' ? '' : window.location.search),
   set: (patch) => {
-    set((s) => ({ ...s, ...patch, region: { ...s.region, ...patch.region }, relief: { ...s.relief, ...patch.relief } }))
+    /** An untouched slice keeps its identity: `App` refetches on `region`, so a fresh object would redownload every tile on a step change (§5 UC6). */
+    set((s) => ({
+      ...s, ...patch,
+      region: patch.region ? { ...s.region, ...patch.region } : s.region,
+      relief: patch.relief ? { ...s.relief, ...patch.relief } : s.relief,
+    }))
     if (typeof window === 'undefined') return
     window.clearTimeout(writeTimer)
     writeTimer = window.setTimeout(() => {
