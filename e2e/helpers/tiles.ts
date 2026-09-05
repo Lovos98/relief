@@ -10,11 +10,15 @@ const FIXTURES = path.resolve('e2e/fixtures/terrarium')
  * The local tile server: Playwright's request router answers every Terrarium request from the committed
  * fixtures (CLAUDE.md §14 — real tiles, never live AWS in a test). It also injects the faults the fetch
  * pipeline must survive (spec §4.4): 404 → missing, abort → retries then failed, delay → overlapping loads.
- * Any other request that leaves localhost is aborted and recorded as a leak; the `relief` fixture fails the test on it.
+ * Any other http(s) request that leaves localhost is aborted and recorded as a leak; the `relief` fixture fails
+ * the test on it. A tile with no fixture file also 404s (out-of-set tiles are expected in some specs) but is
+ * recorded in `absent`, so a missing fixture stays distinguishable from an injected `missing`.
  */
 export class TileServer {
   readonly requests: TileKey[] = []
   readonly leaks: string[] = []
+  /** Tile requests that got a 404 because no fixture file exists — a spec that expects full coverage asserts this is empty. */
+  readonly absent: TileKey[] = []
   missing = new Set<TileKey>()
   failing: Set<TileKey> | 'all' = new Set()
   private delayed = 0
@@ -35,7 +39,12 @@ export class TileServer {
 
   async install(): Promise<void> {
     await this.page.route(
-      (url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1',
+      // Only real network schemes: the export download anchor uses a `blob:` URL, whose hostname is '' and
+      // would otherwise be aborted as a leak.
+      (url) =>
+        (url.protocol === 'http:' || url.protocol === 'https:') &&
+        url.hostname !== 'localhost' &&
+        url.hostname !== '127.0.0.1',
       async (route) => {
         const url = route.request().url()
         const key = TileServer.key(url)
@@ -50,7 +59,9 @@ export class TileServer {
         }
         if (this.failing === 'all' || this.failing.has(key)) return route.abort('failed')
         const file = path.join(FIXTURES, `${key}.png`)
-        if (this.missing.has(key) || !existsSync(file))
+        const absent = !existsSync(file)
+        if (absent && !this.missing.has(key)) this.absent.push(key)
+        if (this.missing.has(key) || absent)
           return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' })
         return route.fulfill({ path: file })
       },
