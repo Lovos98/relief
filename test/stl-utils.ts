@@ -15,6 +15,20 @@ export function signedVolume(positions: Float32Array, indices: Uint32Array): num
   return v / 6
 }
 
+/** Binary STL → unshared triangle soup, same layout buildRelief produces. */
+export function parseStl(buf: ArrayBuffer): { positions: Float32Array; indices: Uint32Array; count: number } {
+  const view = new DataView(buf)
+  const count = view.getUint32(80, true)
+  const positions = new Float32Array(count * 9)
+  const indices = new Uint32Array(count * 3)
+  for (let t = 0; t < count; t++) {
+    const o = 84 + t * 50 + 12     // skip normal
+    for (let v = 0; v < 9; v++) positions[t * 9 + v] = view.getFloat32(o + v * 4, true)
+    indices[t * 3] = t * 3; indices[t * 3 + 1] = t * 3 + 1; indices[t * 3 + 2] = t * 3 + 2
+  }
+  return { positions, indices, count }
+}
+
 /**
  * Closed-mesh check (spec v1.1): every edge is used an even number of times with balanced
  * orientation — as many forward as backward. Column geometry makes four faces meet along one
