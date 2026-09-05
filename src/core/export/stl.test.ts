@@ -27,5 +27,18 @@ describe('toStl', () => {
     const view = new DataView(buf)
     const ny = view.getFloat32(84 + 4, true)   // first triangle is a top face → normal +Y
     expect(ny).toBeCloseTo(1, 5)
+    const lengths = new Set<string>()
+    for (let t = 0; t < g.indices.length / 3; t++) {
+      const o = 84 + t * 50
+      const n = Math.hypot(view.getFloat32(o, true), view.getFloat32(o + 4, true), view.getFloat32(o + 8, true))
+      lengths.add(n.toFixed(5))
+    }
+    expect([...lengths]).toEqual(['1.00000'])
+  })
+  it('truncates the header to 80 bytes, not 80 code units', () => {
+    const wide = toStl(g, 'é'.repeat(50))   // 100 bytes encoded; slicing code units would overrun the header
+    expect(wide.byteLength).toBe(84 + (g.indices.length / 3) * 50)
+    expect(new TextDecoder().decode(new Uint8Array(wide, 0, 80))).toBe('é'.repeat(40))
+    expect(new DataView(wide).getUint32(80, true)).toBe(g.indices.length / 3)
   })
 })

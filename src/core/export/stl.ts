@@ -3,7 +3,7 @@ export function toStl(g: { positions: Float32Array; indices: Uint32Array }, name
   const triangles = g.indices.length / 3
   const buf = new ArrayBuffer(84 + triangles * 50)
   const view = new DataView(buf)
-  new Uint8Array(buf, 0, 80).set(new TextEncoder().encode(name.slice(0, 80)))
+  new Uint8Array(buf, 0, 80).set(new TextEncoder().encode(name).slice(0, 80))   // bytes, not code units
   view.setUint32(80, triangles, true)
   let o = 84
   const p = g.positions
