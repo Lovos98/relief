@@ -10,7 +10,7 @@ export function Overlay() {
   const ns = region.lat >= 0 ? 'N' : 'S', ew = region.lon >= 0 ? 'E' : 'W'
   return (
     <>
-      <div className="pointer-events-none absolute bottom-3 left-4 font-mono text-[11px] leading-relaxed text-dim">
+      <div data-testid="overlay" className="pointer-events-none absolute bottom-3 left-4 font-mono text-[11px] leading-relaxed text-dim">
         {Math.abs(region.lat).toFixed(4)}° {ns} · {Math.abs(region.lon).toFixed(4)}° {ew}
         <br />
         {region.sizeKm} × {region.sizeKm} km
