@@ -5,9 +5,9 @@ const DEFAULT_URL = '?lat=50.883073&lon=4.701060&size=8&rot=0&step=10&plate=5&ba
 
 test('[§5 UC1] opening the app loads Leuven, builds the relief in the worker and populates the URL', async ({ relief, page }) => {
   const e = expectedFor('')
-  const t0 = Date.now()
+  // UC1's "within a few seconds" is not measurable on software GL; `open()`'s 30 s wait fails a broken
+  // load loudly, and `pnpm bench` owns the latency number.
   await relief.open()
-  expect(Date.now() - t0, 'UC1: "within a few seconds"').toBeLessThan(20_000)
 
   // Overlay: coordinates and size from settings; range and plateau count from the worker's geometry — the worker is wired.
   await expect(relief.overlay).toContainText('50.8831° N · 4.7011° E')
@@ -29,11 +29,14 @@ test('[§4.4] the fetch pipeline requests exactly the 45°-box tile set at the c
   expect(e.tiles).toHaveLength(9)
   // Same members, each requested exactly once — no retries on a healthy server, no double load.
   expect([...relief.tiles.requests].sort()).toEqual([...e.tiles].sort())
+  // A deleted fixture would blind the oracle and the browser identically, so the equality above stays
+  // green while both read 0 m. Full fixture coverage is the assertion that catches it.
+  expect(relief.tiles.absent, 'every requested tile had a fixture').toEqual([])
 
   // Region tab reads the same facts back.
   await relief.tab('Region')
-  await expect(relief.panel.getByText('Terrarium · z12 · 24 m/px')).toBeVisible()
-  await expect(relief.panel.getByText(/^9 · \d+\.\d MB$/)).toBeVisible()
+  await expect(relief.panel.getByText(`Terrarium · z${e.z} · 24 m/px`)).toBeVisible()
+  await expect(relief.panel.getByText(new RegExp(`^${e.tiles.length} · \\d+\\.\\d MB$`))).toBeVisible()
   await expect(relief.panel.getByText(`${e.hMin} – ${e.hMax} m`)).toBeVisible()
 })
 
