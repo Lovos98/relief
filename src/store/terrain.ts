@@ -52,6 +52,13 @@ function sample(mosaic: Mosaic) {
  *  Only the newest load may write: a slower older one would otherwise land last and overwrite the newer mosaic. */
 let generation = 0
 
+/** Builds in the worker's FIFO; `building` must stay true until the last one lands, not the first. */
+let inFlight = 0
+/** One build per (raster identity, params). A footprint change flushes the resample and the rebuild effect in the
+ *  same pass, so the second render's new raster identity would re-dispatch the build it already ran; StrictMode
+ *  doubles every effect on top of that. Cleared on failure so a retry with the same inputs is allowed. */
+let lastBuild: { raster: Raster; key: string } | null = null
+
 export const useTerrain = create<TerrainStore>((set, get) => ({
   terrain: { status: 'idle' },
   geometry: null,
@@ -95,11 +102,18 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
   rebuild: () => {
     const t = get().terrain
     if (t.status !== 'ready') return
+    const p = params()
+    const key = JSON.stringify(p)
+    if (lastBuild && lastBuild.raster === t.raster && lastBuild.key === key) return
+    lastBuild = { raster: t.raster, key }
+    inFlight += 1
     set({ building: true })
-    void ask({ type: 'build', raster: t.raster, params: params() })
-      .then((res) => { if (res.type === 'built') set({ geometry: res.geometry, building: false, buildError: null }) })
+    void ask({ type: 'build', raster: t.raster, params: p })
+      .then((res) => { if (res.type === 'built') set({ geometry: res.geometry, buildError: null }) })
       /** The terrain stays `ready`: discarding it here would strand the raster and disable rebuild and export for good. */
-      .catch((err: unknown) => set({ building: false, buildError: err instanceof Error ? err.message : String(err) }))
+      .catch((err: unknown) => { lastBuild = null; set({ buildError: err instanceof Error ? err.message : String(err) }) })
+      /** Also the only place `building` goes false, so an unexpected reply cannot leave the button stuck. */
+      .finally(() => { inFlight -= 1; set({ building: inFlight > 0 }) })
   },
 
   retry: () => { void get().load(useSettings.getState().region) },
