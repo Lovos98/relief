@@ -31,6 +31,11 @@ describe('tilePlan', () => {
     expect(tilePlan(print({ tilesOverride: { cols: 1, rows: 1 } }))).toEqual(tilePlan(print()))
     expect(tilePlan(print({ tilesOverride: { cols: 3, rows: 1 } }))).toEqual(tilePlan(print()))
   })
+  it('[§4.2] an exact fit in decimals is not one tile too many', () => {
+    const plan = tilePlan(print({ footprintMM: 298.8, bed: bed(100, 100), marginMM: 0.2 }))   // 298.8 / 99.6 = 3, in float 3.0000000000000004
+    expect(plan).toMatchObject({ cols: 3, rows: 3 })
+    expect(plan.tileWidthMM).toBeCloseTo(99.6, 9)
+  })
   it('refuses a margin that leaves no bed', () => {
     expect(() => tilePlan(print({ bed: bed(100, 100), marginMM: 50 }))).toThrow(/usable/)
   })
@@ -70,6 +75,11 @@ describe('cropPrepared', () => {
     expect(Array.from(ne.raster.data)).toEqual([140, 150, 100, 110])
     expect(Array.from(ne.plateaus)).toEqual([14, 15, 10, 11])
     expect(ne).toMatchObject({ hMin: prep.hMin, hMax: prep.hMax, plateauCount: 16 })
+  })
+  it('[§5 UC9] the se tile is east and south: col 1, row 0', () => {
+    const se = cropPrepared(prep, plan, { col: 1, row: 0 })
+    expect(Array.from(se.raster.data)).toEqual([60, 70, 20, 30])           // raster rows 2–3, cols 2–3
+    expect(Array.from(se.plateaus)).toEqual([6, 7, 2, 3])
   })
   it('tiles partition the raster: every cell appears in exactly one tile', () => {
     const seen = new Float32Array(16)

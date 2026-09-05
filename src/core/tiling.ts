@@ -8,12 +8,15 @@ export type TileIndex = { col: number; row: number }
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
 export const lcm = (a: number, b: number) => (a * b) / gcd(a, b)
 
+/** Whole tiles along one axis. The epsilon keeps an exact fit that floats render as 3.0000000000000004 from becoming a fourth tile; it is far below the 1e-3 mm any real overflow would show. */
+const tilesAlong = (footprintMM: number, usableMM: number) => Math.ceil(footprintMM / usableMM - 1e-9)
+
 /** §4.2: usable bed per axis, ceil to whole tiles. An override applies only when it does not go below the derived plan — fewer tiles than fit is a print that does not fit. */
 export function tilePlan(p: PrintSettings): TilePlan {
   const usableW = p.bed.widthMM - 2 * p.marginMM
   const usableD = p.bed.depthMM - 2 * p.marginMM
   if (usableW <= 0 || usableD <= 0) throw new Error(`tilePlan: a ${p.marginMM} mm margin leaves no usable bed on ${p.bed.widthMM}×${p.bed.depthMM}`)
-  const derived = { cols: Math.ceil(p.footprintMM / usableW), rows: Math.ceil(p.footprintMM / usableD) }
+  const derived = { cols: tilesAlong(p.footprintMM, usableW), rows: tilesAlong(p.footprintMM, usableD) }
   const o = p.tilesOverride
   const { cols, rows } = o && o.cols >= derived.cols && o.rows >= derived.rows ? o : derived
   return { cols, rows, tileWidthMM: p.footprintMM / cols, tileDepthMM: p.footprintMM / rows }
