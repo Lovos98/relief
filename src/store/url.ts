@@ -8,9 +8,11 @@ export const DEFAULTS: Settings = {
   footprintMM: 297,
 }
 
+/** Absent, empty and whitespace-only all count as absent: `Number('')` is a finite 0 and would pass as a real value. */
 const num = (q: URLSearchParams, key: string, fallback: number, min = -Infinity, max = Infinity) => {
-  const v = Number(q.get(key))
-  return q.has(key) && Number.isFinite(v) ? Math.min(Math.max(v, min), max) : fallback
+  const raw = q.get(key)
+  const v = Number(raw)
+  return raw !== null && raw.trim() !== '' && Number.isFinite(v) ? Math.min(Math.max(v, min), max) : fallback
 }
 
 export function parseSettings(search: string): Settings {

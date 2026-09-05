@@ -68,12 +68,17 @@ function gridSize() {
   return Math.round(useSettings.getState().footprintMM / CELL_MM)
 }
 
+/** Loads overlap — StrictMode double-invokes the mount effect, and a second region pick does not cancel the first.
+ *  Only the newest load may write: a slower older one would otherwise land last and overwrite the newer raster. */
+let generation = 0
+
 export const useTerrain = create<TerrainStore>((set, get) => ({
   terrain: { status: 'idle' },
   geometry: null,
   building: false,
 
   load: async (region) => {
+    const g = ++generation
     const z = chooseZoom(region.lat)
     const range = regionTiles(region, z)
     const coords: [number, number][] = []
@@ -83,13 +88,16 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
     let done = 0, failed = 0
     await Promise.all(coords.map(async ([x, y]) => {
       try { const t = await fetchTile(z, x, y); if (t) tiles.set(`${x}/${y}`, t) } catch { failed++ }
+      if (g !== generation) return
       set({ terrain: { status: 'loading', done: ++done, total: coords.length } })
     }))
+    if (g !== generation) return
     if (failed === coords.length) { set({ terrain: { status: 'error', message: 'Could not reach the elevation service.' } }); return }
     const { mosaic, missing } = assembleMosaic(tiles, range, z)
     const raster = resampleRegion(mosaic, region, gridSize())
     let hMin = Infinity, hMax = -Infinity
     for (const v of raster.data) { if (v < hMin) hMin = v; if (v > hMax) hMax = v }
+    if (g !== generation) return
     set({ terrain: { status: 'ready', raster, hMin, hMax, partial: missing + failed > 0 } })
     get().rebuild()
   },

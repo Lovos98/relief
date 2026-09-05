@@ -1,7 +1,10 @@
 import { create } from 'zustand'
 import { parseSettings, serializeSettings, type Settings } from './url'
 
-type SettingsStore = Settings & { set: (patch: Partial<Settings>) => void }
+/** Nested-partial: the merge below already supports patching one field of region/relief. */
+export type SettingsPatch = { region?: Partial<Settings['region']>; relief?: Partial<Settings['relief']>; footprintMM?: number }
+
+type SettingsStore = Settings & { set: (patch: SettingsPatch) => void }
 
 let writeTimer: number | undefined
 

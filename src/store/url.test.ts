@@ -15,6 +15,9 @@ describe('settings ↔ URL', () => {
     expect(parseSettings('?size=0.2').region.sizeKm).toBe(1)
     expect(parseSettings('?step=banana').relief.stepM).toBe(DEFAULTS.relief.stepM)
   })
+  it('empty values fall back to defaults', () => {
+    expect(parseSettings('?lat=&lon=&size=&step=')).toEqual(DEFAULTS)
+  })
   it('serialises coordinates to 6 decimals', () => {
     expect(serializeSettings(DEFAULTS)).toContain('lat=50.883073')
     expect(serializeSettings(DEFAULTS)).toContain('lon=4.701060')
