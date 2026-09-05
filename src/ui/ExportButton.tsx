@@ -9,9 +9,13 @@ function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = Object.assign(document.createElement('a'), { href: url, download: filename })
   document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  /** A throwing click must still detach the anchor and free the blob, or a 74 MB archive stays pinned for the session. */
+  try {
+    a.click()
+  } finally {
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }
 
 /** §5 UC9: builds per tile in the worker, shows progress, disabled while anything is running. Used in the toolbar and the Print tab. */

@@ -82,7 +82,9 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
         const t = await fetchTile(z, x, y)
         bytes += t.bytes
         if (t.data) tiles.set(`${x}/${y}`, t.data)
-      } catch { failed++ }
+      /** The one console.error `.claude/rules/frontend.md` permits: a caught fetch failure the user
+       *  only ever sees as "N tiles missing", with no other trace of which tile or why. */
+      } catch (err) { failed++; console.error(`tile ${z}/${x}/${y} failed after retries`, err) }
       if (g !== generation) return
       set({ terrain: { status: 'loading', done: ++done, total: coords.length } })
     }))

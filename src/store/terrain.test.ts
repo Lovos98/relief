@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { regionTiles } from '../core/geo'
+import { DEFAULTS } from '../core/settings'
+import type { Mosaic } from '../core/types'
+import { useSettings } from './settings'
+import { useTerrain } from './terrain'
+import { parseSettings } from './url'
+
+const Z = 12
+
+/** Leuven's 45°-safe fetch box, filled so a pixel's value *is* its column index. A resampled
+ *  height therefore reads back the easting it was sampled at, which is what makes the rotation
+ *  assertions below exact rather than eyeballed. */
+function gradientMosaic(): Mosaic {
+  const { x0, y0, x1, y1 } = regionTiles({ ...DEFAULTS.region, rotationDeg: 45 }, Z)
+  const width = (x1 - x0 + 1) * 256
+  const height = (y1 - y0 + 1) * 256
+  const data = new Float32Array(width * height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data[y * width + x] = x
+  return { data, width, height, x0, y0, z: Z }
+}
+
+function readyTerrain() {
+  const t = useTerrain.getState().terrain
+  if (t.status !== 'ready') throw new Error(`terrain is ${t.status}, expected ready`)
+  return t
+}
+
+/** The default A3-on-an-X1 plan is 2 × 2, so lcm(2, 2) divides 594 and the cell is 0.5 mm exactly. */
+const N = 594
+const NW = 0, NE = N - 1, SW = (N - 1) * N
+
+describe('useTerrain.resample', () => {
+  beforeEach(() => {
+    useSettings.setState(parseSettings(''))
+    useTerrain.setState({
+      terrain: {
+        status: 'ready',
+        mosaic: gradientMosaic(),
+        raster: { data: new Float32Array(0), width: 0, height: 0 },
+        hMin: 0, hMax: 0, tileCount: 0, bytes: 0, missing: 0, partial: false,
+      },
+    })
+  })
+
+  it('[§3.6] samples the kept mosaic onto the derived 594 × 594 print grid', () => {
+    useTerrain.getState().resample()
+    const { raster } = readyTerrain()
+    expect(raster.width).toBe(N)
+    expect(raster.height).toBe(N)
+    expect(raster.data.length).toBe(N * N)
+  })
+
+  it('[§4.3] reports hMin and hMax as the extremes of the resampled raster', () => {
+    useTerrain.getState().resample()
+    const { raster, hMin, hMax } = readyTerrain()
+    let lo = Infinity, hi = -Infinity
+    for (const v of raster.data) { if (v < lo) lo = v; if (v > hi) hi = v }
+    expect(hMin).toBe(lo)
+    expect(hMax).toBe(hi)
+  })
+
+  it('[§7.1] lays the mosaic out west→east at rotation 0, with the west edge constant north to south', () => {
+    useTerrain.getState().resample()
+    const d = readyTerrain().raster.data
+    expect(d[NW]!).toBeLessThan(d[NE]!)
+    /** Same easting, opposite ends of the west edge: the gradient has no north component, so
+     *  the two agree to well inside the bilinear tap's precision. */
+    expect(Math.abs(d[NW]! - d[SW]!)).toBeLessThan(0.01)
+  })
+
+  it('[§5 UC5] turns the gradient a quarter turn at 90° and keeps the same mosaic — rotation never refetches', () => {
+    const mosaic = readyTerrain().mosaic
+    useTerrain.getState().resample()
+
+    useSettings.getState().set({ region: { rotationDeg: 90 } })
+    useTerrain.getState().resample()
+    const d = readyTerrain().raster.data
+
+    /** `resample.ts` rotates the sample point counter-clockwise, so at +90° a cell's easting
+     *  depends on its row alone: the north edge is now constant and the gradient rises southward. */
+    expect(Math.abs(d[NW]! - d[NE]!)).toBeLessThan(0.01)
+    expect(d[SW]!).toBeGreaterThan(d[NW]!)
+
+    expect(readyTerrain().mosaic).toBe(mosaic)
+  })
+})
