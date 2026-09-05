@@ -89,7 +89,13 @@ Two rules:
 ## E2E specifics
 
 - Playwright config in `playwright.config.ts`; tests in `e2e/`.
-- Fixture tiles are served from the app's own dev server. No live AWS, OSM or Nominatim.
+- Fixture tiles are committed under `e2e/fixtures/terrarium/` and served by Playwright's request router
+  (`e2e/helpers/tiles.ts`), which also injects 404s, aborts and delays. The app has no fixture mode and
+  no fake tile server (CLAUDE.md §14). Any other request that leaves localhost is aborted and fails the test.
+- Specs run against a production build on `vite preview` (port 2101), not the dev server: production React
+  does not double-invoke effects, so request and build counts are exact.
+- The oracle in `e2e/helpers/expected.ts` runs `src/core` over the same fixtures; assert against it, never
+  against a number copied from a first run.
 - Every spec builds its own state from the URL — the URL is the whole state, so there is no
   seed and no shared fixture to reset between specs. Specs are independent by construction;
   keep them that way.
