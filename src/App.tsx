@@ -7,9 +7,9 @@ import { Relief } from './scene/Relief'
 import { TileCuts } from './scene/TileCuts'
 import { useSettings } from './store/settings'
 import { useTerrain } from './store/terrain'
-import { ExportButton } from './ui/ExportButton'
 import { Overlay } from './ui/Overlay'
 import { Panel } from './ui/Panel'
+import { Toolbar } from './ui/Toolbar'
 
 export default function App() {
   const { lat, lon, sizeKm, rotationDeg } = useSettings((s) => s.region)
@@ -17,6 +17,7 @@ export default function App() {
   const gridN = useSettings((s) => derive(s).gridN)
   const cellMM = useSettings((s) => derive(s).cellMM)
   const raster = useTerrain((s) => (s.terrain.status === 'ready' ? s.terrain.raster : null))
+  const loading = useTerrain((s) => s.terrain.status === 'loading')
   const load = useTerrain((s) => s.load)
   const resample = useTerrain((s) => s.resample)
   const rebuild = useTerrain((s) => s.rebuild)
@@ -30,20 +31,20 @@ export default function App() {
   return (
     <main className="flex h-full flex-col bg-canvas text-ink lg:flex-row">
       <div className="relative min-h-[50vh] flex-1">
-        <Canvas>
-          <color attach="background" args={['#161616']} />
-          <ambientLight intensity={0.6} />
-          <directionalLight position={[300, 500, 200]} intensity={1.2} />
-          <IsoCamera />
-          <Relief />
-          <Contours />
-          <TileCuts />
-          <gridHelper args={[2000, 40, '#2a2a2a', '#222']} position={[0, -0.01, 0]} />
-        </Canvas>
-        <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-panel/90 px-3 py-1.5">
-          <span className="text-sm text-ink">relief</span>
-          <ExportButton />
+        {/* §6 loading state: thin bar on top (Overlay) over a dimmed previous relief. */}
+        <div className={`h-full transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          <Canvas>
+            <color attach="background" args={['#161616']} />
+            <ambientLight intensity={0.6} />
+            <directionalLight position={[300, 500, 200]} intensity={1.2} />
+            <IsoCamera />
+            <Relief />
+            <Contours />
+            <TileCuts />
+            <gridHelper args={[2000, 40, '#2a2a2a', '#222']} position={[0, -0.01, 0]} />
+          </Canvas>
         </div>
+        <Toolbar />
         <Overlay />
       </div>
       <Panel />
