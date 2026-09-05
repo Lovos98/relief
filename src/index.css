@@ -8,7 +8,7 @@
   --color-line: #34343a;
   --color-ink: #e6e6e6;
   --color-dim: #9a9aa0;
-  --color-derived: #6e6e74;
+  --color-derived: #8a8a90;   /* 4.8:1 on --color-panel; #6e6e74 was 3.2:1, under WCAG AA at 11-12px */
   --color-accent: #4a7c59;
   --color-accent-strong: #5e9a70;
   --color-warn: #c98a2b;

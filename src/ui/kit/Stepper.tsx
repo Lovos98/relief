@@ -43,6 +43,7 @@ export function Stepper({ value, onChange, min, max, step = 1, decimals = 0, suf
   useEffect(() => stopRepeat, [stopRepeat])   // unmounting while a button is held
 
   const startRepeat = (dir: 1 | -1) => {
+    stopRepeat()   // a second pointer must not leave two chains sharing one `timer.current`
     commit(latest.current + dir * step)
     const tick = () => {
       // At the bound the button re-renders `disabled`, and a disabled button never fires
@@ -58,9 +59,9 @@ export function Stepper({ value, onChange, min, max, step = 1, decimals = 0, suf
   const shown = draft ?? value.toFixed(decimals)
   const side = 'w-6 shrink-0 select-none text-dim hover:bg-line hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent'
   return (
-    <div className={`inline-flex h-7 items-stretch overflow-hidden rounded-md border border-line bg-control text-xs ${disabled ? 'opacity-40' : ''}`}>
+    <div className={`inline-flex h-7 items-stretch overflow-hidden rounded-md border border-line bg-control text-xs focus-within:border-accent ${disabled ? 'opacity-40' : ''}`}>
       <button type="button" tabIndex={-1} aria-label="decrease" className={side} disabled={disabled || value <= min}
-        onPointerDown={() => startRepeat(-1)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}>−</button>
+        onPointerDown={(e) => { if (e.button === 0) startRepeat(-1) }} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}>−</button>
       <input
         id={id}
         type="text"
@@ -70,9 +71,9 @@ export function Stepper({ value, onChange, min, max, step = 1, decimals = 0, suf
         className="w-14 bg-transparent text-center tabular-nums text-ink outline-none"
         onFocus={(e) => { setDraft(value.toFixed(decimals)); e.target.select() }}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => { if (draft !== null) commit(Number(draft)); setDraft(null) }}
+        onBlur={() => { if (draft?.trim()) commit(Number(draft)); setDraft(null) }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { if (draft !== null) commit(Number(draft)); setDraft(null); e.currentTarget.blur() }
+          if (e.key === 'Enter') { if (draft?.trim()) commit(Number(draft)); setDraft(null); e.currentTarget.blur() }
           else if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur() }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setDraft(null); commit(latest.current + step) }
           else if (e.key === 'ArrowDown') { e.preventDefault(); setDraft(null); commit(latest.current - step) }
@@ -80,7 +81,7 @@ export function Stepper({ value, onChange, min, max, step = 1, decimals = 0, suf
       />
       {suffix && <span className="self-center pr-1.5 text-dim">{suffix}</span>}
       <button type="button" tabIndex={-1} aria-label="increase" className={side} disabled={disabled || value >= max}
-        onPointerDown={() => startRepeat(1)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}>+</button>
+        onPointerDown={(e) => { if (e.button === 0) startRepeat(1) }} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}>+</button>
     </div>
   )
 }
