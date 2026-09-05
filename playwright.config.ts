@@ -29,6 +29,8 @@ export default defineConfig({
     url: 'http://localhost:2101',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    /** `pnpm build` type-checks `e2e` too; without this a spec's tsc error is a silent 120s timeout. */
+    stdout: 'pipe',
   },
   projects: [
     {
@@ -44,6 +46,6 @@ export default defineConfig({
      * TestProject.testMatch is "matched against the absolute file path", so this regex selects any
      * spec whose filename ends in export.spec.ts.
      */
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /export\.spec\.ts/ },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /export\.spec\.ts$/ },
   ],
 })
