@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { chooseZoom, lonLatToTile, metersPerPixel, metersToLonLat, regionTiles, tileToLonLat } from './geo'
+
+const LEUVEN = { lat: 50.883073, lon: 4.70106, sizeKm: 8, rotationDeg: 0 }
+
+describe('web-mercator tile maths', () => {
+  it('maps the origin and the edges of the world', () => {
+    expect(lonLatToTile(0, 0, 0)).toEqual({ x: 0.5, y: 0.5 })
+    expect(lonLatToTile(-180, 0, 1).x).toBeCloseTo(0, 9)
+    expect(lonLatToTile(180, 0, 1).x).toBeCloseTo(2, 9)
+    expect(lonLatToTile(0, 85.0511287798, 3).y).toBeCloseTo(0, 6)
+  })
+  it('round-trips', () => {
+    const t = lonLatToTile(LEUVEN.lon, LEUVEN.lat, 12)
+    const back = tileToLonLat(t.x, t.y, 12)
+    expect(back.lon).toBeCloseTo(LEUVEN.lon, 9)
+    expect(back.lat).toBeCloseTo(LEUVEN.lat, 9)
+  })
+  it('scales metres per pixel with latitude and zoom', () => {
+    expect(metersPerPixel(0, 0)).toBeCloseTo(156543.03, 1)
+    expect(metersPerPixel(60, 0)).toBeCloseTo(156543.03 / 2, 0)
+    expect(metersPerPixel(0, 1)).toBeCloseTo(156543.03 / 2, 1)
+  })
+  it('chooses the smallest zoom at or under 30 m/px, capped at 14', () => {
+    expect(chooseZoom(LEUVEN.lat)).toBe(12)      // z12 ≈ 24 m at 50.9°; z11 ≈ 48 m
+    expect(chooseZoom(0)).toBe(13)               // z12 = 38 m at the equator, z13 = 19 m
+    expect(chooseZoom(89, 0.001)).toBe(14)       // impossible target hits the cap
+  })
+  it('offsets in metres', () => {
+    const p = metersToLonLat(LEUVEN.lat, LEUVEN.lon, 1000, 0)
+    expect(p.lat).toBeCloseTo(LEUVEN.lat, 9)
+    expect((p.lon - LEUVEN.lon) * 111320 * Math.cos((LEUVEN.lat * Math.PI) / 180)).toBeCloseTo(1000, 3)
+    const q = metersToLonLat(LEUVEN.lat, LEUVEN.lon, 0, -1000)
+    expect((q.lat - LEUVEN.lat) * 111320).toBeCloseTo(-1000, 3)
+  })
+  it('covers an 8 km square at z12 with a small tile range', () => {
+    const r = regionTiles(LEUVEN, 12)
+    expect(r.x1 - r.x0 + 1).toBeGreaterThanOrEqual(2)
+    expect(r.x1 - r.x0 + 1).toBeLessThanOrEqual(4)
+    expect(r.y1 - r.y0 + 1).toBeGreaterThanOrEqual(2)
+    expect(r.y1 - r.y0 + 1).toBeLessThanOrEqual(4)
+    const centre = lonLatToTile(LEUVEN.lon, LEUVEN.lat, 12)
+    expect(centre.x).toBeGreaterThanOrEqual(r.x0)
+    expect(centre.x).toBeLessThan(r.x1 + 1)
+  })
+  it('rotation widens the covered range, never narrows it', () => {
+    const a = regionTiles(LEUVEN, 12)
+    const b = regionTiles({ ...LEUVEN, rotationDeg: 45 }, 12)
+    expect(b.x1 - b.x0).toBeGreaterThanOrEqual(a.x1 - a.x0)
+  })
+})
