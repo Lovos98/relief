@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { derive } from './core/derive'
 import { Contours } from './scene/Contours'
+import { CornerLabels } from './scene/CornerLabels'
 import { DragGroup } from './scene/DragGroup'
 import { DragRegion } from './scene/DragRegion'
 import { IsoCamera } from './scene/IsoCamera'
@@ -64,6 +65,7 @@ export default function App() {
               <Relief />
               <Contours />
               <TileCuts />
+              <CornerLabels />
             </DragGroup>
             <DragRegion />
             <gridHelper args={[2000, 40, '#2a2a2a', '#222']} position={[0, -0.01, 0]} />
