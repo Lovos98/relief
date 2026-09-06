@@ -2,10 +2,15 @@ import { expect, test } from './helpers/app'
 import { expectedFor } from './helpers/expected'
 import { decodePng, diffRatio } from './helpers/pixels'
 
+/** A 100 mm footprint builds a 200² grid instead of 594². These scenarios are about settings wiring,
+ *  not mesh size, and the smaller build keeps each one well inside the test cap on a software-GL runner.
+ *  The default grid stays covered by load.spec and the A3 export test. */
+const Q = '?foot=100'
+
 test('[§5 UC6] changing the step rebuilds from the cached raster: new plateau count, zero tile requests', async ({ relief }) => {
-  await relief.open()
-  const before = expectedFor('')
-  const after = expectedFor('?step=20')
+  await relief.open(Q)
+  const before = expectedFor(Q)
+  const after = expectedFor(`${Q}&step=20`)
   expect(after.plateauCount).not.toBe(before.plateauCount)
   const requests = relief.tiles.requests.length
   const builds = (await relief.probe()).builds
@@ -21,8 +26,8 @@ test('[§5 UC6] changing the step rebuilds from the cached raster: new plateau c
 })
 
 test('[§5 UC10] the URL carries the change after the debounce and reloading it reproduces the state', async ({ relief, page }) => {
-  await relief.open()
-  const after = expectedFor('?step=20')
+  await relief.open(Q)
+  const after = expectedFor(`${Q}&step=20`)
   await relief.tab('Relief')
   await relief.setStepper('step', 20)
   await expect.poll(() => new URL(page.url()).searchParams.get('step'), { timeout: 2_000 }).toBe('20')
@@ -34,7 +39,7 @@ test('[§5 UC10] the URL carries the change after the debounce and reloading it 
 })
 
 test('[§5 UC12] size is clamped to 1–25 km on load, visible in the overlay and the stepper', async ({ relief, page }) => {
-  await relief.goto('?size=99')
+  await relief.goto('?size=99&foot=100')
   await expect(relief.overlay).toContainText('25 × 25 km')
   await relief.tab('Region')
   const size = page.locator('#size')
@@ -42,7 +47,7 @@ test('[§5 UC12] size is clamped to 1–25 km on load, visible in the overlay an
   await expect(size.locator('..').getByRole('button', { name: 'increase' })).toBeDisabled()
   await expect(size.locator('..').getByRole('button', { name: 'decrease' })).toBeEnabled()
 
-  await relief.goto('?size=0.2')
+  await relief.goto('?size=0.2&foot=100')
   await expect(relief.overlay).toContainText('1 × 1 km')
   await relief.tab('Region')
   await expect(size).toHaveValue('1')
@@ -50,7 +55,7 @@ test('[§5 UC12] size is clamped to 1–25 km on load, visible in the overlay an
 })
 
 test('[§5 UC7] contour and cut toggles are display-only: no worker message, no tile request, overlay unchanged', async ({ relief, page }) => {
-  await relief.open()
+  await relief.open(Q)
   await expect(relief.overlay).not.toContainText('building…')
   const text = await relief.overlay.innerText()
   const requests = relief.tiles.requests.length
@@ -73,7 +78,7 @@ test('[§5 UC7] contour and cut toggles are display-only: no worker message, no 
 })
 
 test('[§5 UC8] footprint, bed and margin move the plan, tile size, preview and export label together', async ({ relief, page }) => {
-  await relief.open()
+  await relief.open(Q)
   await relief.tab('Print')
   await page.getByRole('radiogroup', { name: 'footprint' }).getByRole('radio', { name: 'A4' }).click()
   await page.locator('#bed').selectOption('mk4')
@@ -89,9 +94,9 @@ test('[§5 UC8] footprint, bed and margin move the plan, tile size, preview and 
 })
 
 test('[§5 UC5] rotation resamples the kept mosaic: relief changes, zero tile requests, one build', async ({ relief }) => {
-  await relief.open()
-  const base = expectedFor('')
-  const rotated = expectedFor('?rot=45')
+  await relief.open(Q)
+  const base = expectedFor(Q)
+  const rotated = expectedFor(`${Q}&rot=45`)
   // Falsifiable: if 45° resampled to the same relief, the overlay assertion below would prove nothing.
   expect(`${rotated.hMin}-${rotated.hMax}-${rotated.plateauCount}`).not.toBe(`${base.hMin}-${base.hMax}-${base.plateauCount}`)
   const requests = relief.tiles.requests.length
@@ -105,7 +110,7 @@ test('[§5 UC5] rotation resamples the kept mosaic: relief changes, zero tile re
 })
 
 test('[item 18] one trigger, one build: a footprint change posts exactly one build message', async ({ relief, page }) => {
-  await relief.open()
+  await relief.open(Q)
   const a4 = expectedFor('?foot=210')
   const { builds } = await relief.probe()
   await relief.tab('Print')
@@ -126,7 +131,7 @@ test('[item 18] one trigger, one build: a footprint change posts exactly one bui
  * than a screenshot, or a host whose frames are reproducible.
  */
 test.fixme('[§6] typing r in a text input edits the field and does not reset the view', async ({ relief, page }) => {
-  await relief.open('?foot=100')
+  await relief.open(Q)
   const canvas = page.locator('canvas')
   const box = (await canvas.boundingBox())!
   /** `page.screenshot({ clip })` grabs the same pixels without `locator.screenshot`'s actionability
