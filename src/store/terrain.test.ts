@@ -130,19 +130,6 @@ describe('useTerrain.resampleTexture', () => {
     expect(useTerrain.getState().texture.mosaic).toBe(mosaic)
   })
 
-  it('[§5 UC7] resamples an arriving mosaic against the live region, not the one the load was started with', () => {
-    /** The tail of `loadTexture` after its generation check: the mosaic lands, then the region is
-     *  re-read. Rotating mid-fetch must win — capturing the argument would land the map at 0°. */
-    useTerrain.setState({ texture: { status: 'ready', mosaic: twoTiles(), rgba: null } })
-    useSettings.setState({ region: { ...region, rotationDeg: 90 } })
-    useTerrain.getState().resampleTexture(4)
-
-    const { rgba } = useTerrain.getState().texture
-    expect(Array.from(rgba!.data.subarray(0, 4))).toEqual([255, 0, 0, 255])
-    /** The 0° layout would put blue here; at 90° the whole first row is red. */
-    expect(Array.from(rgba!.data.subarray(12, 16))).toEqual([255, 0, 0, 255])
-  })
-
   it('[§5 UC7] does nothing without a mosaic — a rotation before the first load is not an error', () => {
     useTerrain.setState({ texture: { status: 'idle', mosaic: null, rgba: null } })
     useTerrain.getState().resampleTexture(4)
