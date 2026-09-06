@@ -29,7 +29,9 @@ export function Search() {
           className="h-7 min-w-0 flex-1 rounded-md border border-line bg-control px-2 text-xs text-ink outline-none focus:border-accent" />
         <Button type="submit" disabled={state.status === 'busy'}>Search</Button>
       </form>
-      {state.status === 'error' && <p role="alert" className="mt-1 text-[11px] text-danger">{state.message}</p>}
+      {state.status === 'error' && (
+        <div role="alert" className="mt-1 rounded-md border border-danger/60 bg-danger/15 px-2 py-1 text-xs text-ink">{state.message}</div>
+      )}
       {state.status === 'done' && (
         <>
           <ul aria-label="search results" className="mt-1 divide-y divide-line/60 rounded-md border border-line">
