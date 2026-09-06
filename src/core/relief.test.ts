@@ -82,14 +82,16 @@ describe('buildRelief (columns)', () => {
     const g = buildRelief(raster(2, 2, () => 100), P)
     expect(g.uvs.length).toBe((g.positions.length / 3) * 2)
     const quadUv = (q: number) => Array.from(g.uvs.slice(q * 8, q * 8 + 8))
-    // Emission order is per cell — top, bottom, then whichever walls that cell owns — so the
-    // four tops are quads 0, 4, 8, 12 and the four bottoms 1, 5, 9, 13, not two solid blocks.
-    // Flat 2×2: cell(0,0) also emits west+north walls, (0,1) east+north, (1,0) south+west, (1,1) east+south.
-    expect(quadUv(0)).toEqual([0, 1, 0, 0.5, 0.5, 0.5, 0.5, 1])   // top of cell (0,0): [j/w, 1−i/h] …
-    expect(quadUv(4)).toEqual([0.5, 1, 0.5, 0.5, 1, 0.5, 1, 1])   // top of cell (0,1)
+    // Every top comes first, in cell order, so the four tops are quads 0..3; the rest is per cell —
+    // bottom, then whichever walls that cell owns. Flat 2×2: cell(0,0) owns west+north walls,
+    // (0,1) east+north, (1,0) south+west, (1,1) east+south, so the bottoms land on 4, 7, 10, 13.
+    expect(quadUv(0)).toEqual([0, 1, 0, 0.5, 0.5, 0.5, 0.5, 1])       // top of cell (0,0): [j/w, 1−i/h] …
+    expect(quadUv(1)).toEqual([0.5, 1, 0.5, 0.5, 1, 0.5, 1, 1])       // top of cell (0,1)
+    expect(quadUv(2)).toEqual([0, 0.5, 0, 0, 0.5, 0, 0.5, 0.5])       // top of cell (1,0)
+    expect(quadUv(3)).toEqual([0.5, 0.5, 0.5, 0, 1, 0, 1, 0.5])       // top of cell (1,1)
     const zeroes = new Array(8).fill(0)
-    for (const q of [1, 5, 9, 13]) expect(quadUv(q)).toEqual(zeroes)                 // bottoms
-    for (const q of [2, 3, 6, 7, 10, 11, 14, 15]) expect(quadUv(q)).toEqual(zeroes)  // walls
+    for (const q of [4, 7, 10, 13]) expect(quadUv(q)).toEqual(zeroes)                // bottoms
+    for (const q of [5, 6, 8, 9, 11, 12, 14, 15]) expect(quadUv(q)).toEqual(zeroes)  // walls
   })
   it('positions are in millimetres with X east and Z south', () => {
     const g = buildRelief(raster(3, 2, () => 0), { ...P, cellMM: 0.5 })
@@ -97,6 +99,17 @@ describe('buildRelief (columns)', () => {
     for (let i = 0; i < g.positions.length; i += 3) { maxX = Math.max(maxX, g.positions[i]!); maxZ = Math.max(maxZ, g.positions[i + 2]!) }
     expect(maxX).toBeCloseTo(1.5, 6)
     expect(maxZ).toBeCloseTo(1.0, 6)
+  })
+  it('[Ruling 8] emits every top face first and reports where the walls begin', () => {
+    const r: Raster = { data: new Float32Array([0, 10, 0, 10]), width: 2, height: 2 }
+    const g = columns(prepare(r, { ...P, stepM: 10 }), { ...P, stepM: 10 })
+    expect(g.topIndexCount).toBe(2 * 2 * 6)
+    for (let t = 0; t < g.topIndexCount; t += 3) {
+      const y = [0, 1, 2].map((k) => g.positions[g.indices[t + k]! * 3 + 1])
+      expect(y[0]).toBe(y[1]); expect(y[1]).toBe(y[2]); expect(y[0]).toBeGreaterThan(0)
+    }
+    expect(g.indices.length).toBe(triangleCount(g) * 3)
+    expect(isClosed(g.positions, g.indices)).toBe(true)
   })
   it('smoothing runs before quantising when sigma > 0', () => {
     const spike = raster(11, 11, (x, y) => (x === 5 && y === 5 ? 200 : 0))

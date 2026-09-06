@@ -23,6 +23,7 @@ export type ColumnGeometry = {
   positions: Float32Array  // xyz per vertex, mm; X east, Y up, Z south
   indices: Uint32Array     // 3 per triangle, outward-facing CCW
   uvs: Float32Array        // 2 per vertex; top faces map onto the region, walls are 0,0
+  topIndexCount: number    // indices [0, topIndexCount) are the top faces; walls and bottoms follow
   plateauCount: number
   hMin: number
   hMax: number

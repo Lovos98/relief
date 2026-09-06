@@ -82,7 +82,9 @@ export class Sink {
  * faces: where two plateaus touch only at a corner, four walls meet along one vertical edge.
  * That is inherent to column geometry and accepted by slicers. Side walls exist only where a
  * neighbour differs (from the lower level to the higher) and along the outer boundary
- * (from level 0). Emission order per cell: top, bottom, east, south, west (j = 0), north (i = 0).
+ * (from level 0). Emission order: first every top face in cell order (i-major, then j), so the
+ * first h·w quads are the tops and `topIndexCount` says where they end; then, per cell, bottom,
+ * east, south, west (j = 0), north (i = 0).
  */
 export function columns(prep: Prepared, p: ReliefParams): ColumnGeometry {
   const { plateaus, hMin, hMax, plateauCount } = prep
@@ -113,11 +115,19 @@ export function columns(prep: Prepared, p: ReliefParams): ColumnGeometry {
   const wallZ = (z: number, x0: number, x1: number, a: number, b: number, facing: 1 | -1) => {
     for (let k = a; k < b; k++) s.wallZ(z, x0, x1, levelY(k), levelY(k + 1), facing)
   }
+  // Pass 2a: every top face, in cell order, so the first h·w quads are the tops (the map texture stops there).
+  for (let i = 0; i < h; i++) {
+    for (let j = 0; j < w; j++) {
+      const x0 = j * c, x1 = x0 + c, z0 = i * c, z1 = z0 + c
+      s.top(x0, x1, levelY(level(i, j)), z0, z1, j / w, 1 - i / h, (j + 1) / w, 1 - (i + 1) / h)
+    }
+  }
+  const topIndexCount = s.count * 6
+  // Pass 2b: bottoms and walls.
   for (let i = 0; i < h; i++) {
     for (let j = 0; j < w; j++) {
       const x0 = j * c, x1 = x0 + c, z0 = i * c, z1 = z0 + c
       const L = level(i, j)
-      s.top(x0, x1, levelY(L), z0, z1, j / w, 1 - i / h, (j + 1) / w, 1 - (i + 1) / h)
       s.bottom(x0, x1, z0, z1)
       // east: interior difference → wall from the lower level to the higher, facing the lower side
       const LE = j + 1 < w ? level(i, j + 1) : 0
@@ -132,7 +142,7 @@ export function columns(prep: Prepared, p: ReliefParams): ColumnGeometry {
   }
   if (s.count !== quads) throw new Error(`columns: counted ${quads} quads, emitted ${s.count}`)
 
-  return { positions: s.pos, indices: s.idx, uvs: s.uv, plateauCount, hMin, hMax, volumeMM3 }
+  return { positions: s.pos, indices: s.idx, uvs: s.uv, topIndexCount, plateauCount, hMin, hMax, volumeMM3 }
 }
 
 export function buildRelief(input: Raster, p: ReliefParams): ReliefGeometry {
