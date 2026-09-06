@@ -2,8 +2,10 @@ import { chooseZoom, metersPerPixel, regionCorners } from '../../core/geo'
 import { LIMITS } from '../../core/settings'
 import { useSettings } from '../../store/settings'
 import { useTerrain } from '../../store/terrain'
+import { MiniMap } from '../MiniMap'
+import { Search } from '../Search'
 import { Button } from '../kit/Button'
-import { Derived, Field, Note, Section } from '../kit/Field'
+import { Derived, Field, Section } from '../kit/Field'
 import { Stepper } from '../kit/Stepper'
 
 const deg = (v: number) => v.toFixed(4)
@@ -18,14 +20,9 @@ export function RegionTab() {
   const [nw, ne, se, sw] = regionCorners(region)
   return (
     <>
-      <Section title="Centre">
-        <Field label="Latitude" htmlFor="lat">
-          <Stepper id="lat" value={region.lat} min={LIMITS.lat[0]} max={LIMITS.lat[1]} step={0.01} decimals={4} suffix="°" onChange={(lat) => set({ region: { lat } })} />
-        </Field>
-        <Field label="Longitude" htmlFor="lon">
-          <Stepper id="lon" value={region.lon} min={LIMITS.lon[0]} max={LIMITS.lon[1]} step={0.01} decimals={4} suffix="°" onChange={(lon) => set({ region: { lon } })} />
-        </Field>
-        <Note>Search and a map come next; until then, type or step the centre.</Note>
+      <Section title="Place">
+        <Search />
+        <MiniMap />
       </Section>
       <Section title="Area">
         <Field label="Size" htmlFor="size">
