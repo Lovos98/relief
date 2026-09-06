@@ -1,25 +1,69 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from './helpers/app'
 import { expectedFor } from './helpers/expected'
-import { decodePng, diffRatio, nonBackgroundRatio } from './helpers/pixels'
+import { decodePng, diffRatio, nonBackgroundRatio, type Png } from './helpers/pixels'
 
 /**
- * Software WebGL (SwiftShader) renders this scene at ~0.3 fps, and every screenshot waits for a fresh
- * compositor frame: a capture measured 23–191 s depending on runner load. The assertions are frame-content
- * assertions, so the only cost is wall clock — hence the raised budget rather than a loosened threshold.
- *
- * `canvas.screenshot()` is unusable here: its actionability wait ("waiting for element to be stable")
- * outlived a 300 s budget at this frame rate. The canvas box is static (960×720 at the page origin), so a
- * page screenshot clipped to it captures exactly the same pixels without that wait.
+ * The grid is footprint-driven, so the footprint is the render-cost dial: 100 mm is a 200² grid against the
+ * 594² of the default 297 mm. None of the claims below depend on grid size, and frame rate is what this
+ * whole file is bottlenecked on.
  */
-test('[§6] the canvas shows the relief; drag orbits and scroll zooms', async ({ relief, page }) => {
-  test.setTimeout(600_000)
+const Q = '?foot=100'
 
-  await relief.open()
-  const canvas = page.locator('canvas')
-  await page.waitForTimeout(500)                                     // first frames with the new geometry
-  const clip = (await canvas.boundingBox())!
-  const shot = async () => decodePng(await page.screenshot({ clip }))
-  const home = await shot()
+/**
+ * The visual test also shrinks the window. The camera is fixed in world units and never fits to the plate,
+ * so at the default 1280×720 a 100 mm plate covers only 0.0461 of the canvas — under the 0.05 that "not a
+ * blank frame" demands, failing the assertion on a perfectly good render. A short canvas crops away the
+ * empty sky the relief never occupies: measured at the default footprint, the same scene reads 0.2026 on a
+ * 960×720 canvas and 0.5285 on an 800×300 one, so the 800×600 window lifts 100 mm clear of the threshold
+ * while keeping the cheap grid. Fewer fragments per frame is the second reason.
+ */
+const WINDOW = { width: 800, height: 600 }
+
+type Clip = { x: number; y: number; width: number; height: number }
+
+/**
+ * OrbitControls damping decays per FRAME, not per second, so a wall-clock wait means nothing at software-GL
+ * frame rates — 800 ms at 0.33 fps is zero frames, and the camera is still moving when the next capture
+ * lands. Capture until two consecutive frames match instead, then the view has stopped.
+ *
+ * `canvas.screenshot()` is unusable here: its "waiting for element to be stable" actionability wait outlived
+ * a 300 s budget at that frame rate. The canvas box is static, so a page screenshot clipped to it captures
+ * exactly the same pixels without the wait.
+ *
+ * "Stopped" is `diffRatio === 0`, not byte-identical frames. Damping decays by 0.9 per frame until it hits
+ * three.js's 1e-6 cutoff, ~130 frames later; at ~0.7 fps that tail outlasts any sane budget, and measured
+ * runs confirmed it — every camera settle burned a full 180 s and still returned a moving frame. The tail is
+ * sub-pixel, so `diffRatio` (which ignores per-channel differences under its tolerance) reads zero long
+ * before the bytes converge. It is also the metric the assertions below use, so "settled" means settled by
+ * the same measure the test judges by.
+ *
+ * ponytail: on deadline it returns the last frame rather than throwing — an unsettled frame can only inflate
+ * a diff, never shrink one, so the assertion still fails, and it fails with a real ratio instead of a timeout.
+ * It logs when that happens, so a failure says whether the view had stopped.
+ */
+async function settled(page: Page, clip: Clip): Promise<Png> {
+  const deadline = Date.now() + 180_000
+  let prev = decodePng(await page.screenshot({ clip }))
+  for (;;) {
+    await page.waitForTimeout(300)
+    const next = decodePng(await page.screenshot({ clip }))
+    if (diffRatio(prev, next) === 0) return next
+    if (Date.now() > deadline) {
+      console.log('settle: deadline hit, frame still moving')
+      return next
+    }
+    prev = next
+  }
+}
+
+test('[§6] the canvas shows the relief; drag orbits, scroll zooms, R returns to the home view', async ({ relief, page }) => {
+  test.setTimeout(900_000)
+  await page.setViewportSize(WINDOW)
+  await relief.open(Q)
+  const clip = (await page.locator('canvas').boundingBox())!
+  const home = await settled(page, clip)
+  console.log('non-background', nonBackgroundRatio(home))
   expect(nonBackgroundRatio(home), 'not a blank frame').toBeGreaterThan(0.05)
 
   const cx = clip.x + clip.width / 2, cy = clip.y + clip.height / 2
@@ -27,66 +71,25 @@ test('[§6] the canvas shows the relief; drag orbits and scroll zooms', async ({
   await page.mouse.down()
   await page.mouse.move(cx + 200, cy + 60, { steps: 12 })
   await page.mouse.up()
-  await page.waitForTimeout(800)
-  const orbited = await shot()
+  const orbited = await settled(page, clip)
+  console.log('drag diff', diffRatio(home, orbited))
   expect(diffRatio(home, orbited), 'drag changed the view').toBeGreaterThan(0.02)
 
   await page.mouse.move(cx, cy)
   await page.mouse.wheel(0, -600)
-  await page.waitForTimeout(800)
-  const zoomed = await shot()
+  const zoomed = await settled(page, clip)
+  console.log('wheel diff', diffRatio(orbited, zoomed))
   expect(diffRatio(orbited, zoomed), 'scroll changed the view').toBeGreaterThan(0.02)
-})
-
-/**
- * FAILS against the current build, and not by a damping margin: measured diff-vs-home after `r` was
- * 0.0950 at +0.6 s, 0.1145 at +3.6 s, 0.1209 at +13.6 s, 0.1251 at +33.6 s. It diverges instead of
- * settling, so the wheel-momentum remedy does not apply and no wait fixes it. `r` does fire — the frame
- * jumps from 0.2404 away from home down to 0.0950 — it just comes to rest on a pose ~12.5 % of pixels
- * away from the frame the app loads with. Two consecutive screenshots of an untouched scene differ by
- * exactly 0, so the frames are deterministic and the 0.005 threshold is measurable, not flaky.
- * Reads like `controls.saveState()` capturing the camera before the fit-to-geometry pass, so `reset()`
- * restores the pre-fit pose. Left as the brief wrote it, for the owner to adjudicate against src/scene.
- */
-test.fixme('[§6] R returns to the home view', async ({ relief, page }) => {
-  test.setTimeout(600_000)
-
-  await relief.open()
-  const canvas = page.locator('canvas')
-  await page.waitForTimeout(500)
-  const clip = (await canvas.boundingBox())!
-  const shot = async () => decodePng(await page.screenshot({ clip }))
-  const home = await shot()
-
-  const cx = clip.x + clip.width / 2, cy = clip.y + clip.height / 2
-  await page.mouse.move(cx, cy)
-  await page.mouse.down()
-  await page.mouse.move(cx + 200, cy + 60, { steps: 12 })
-  await page.mouse.up()
-  await page.waitForTimeout(800)
-  await page.mouse.move(cx, cy)
-  await page.mouse.wheel(0, -600)
-  await page.waitForTimeout(1_500)                                   // the brief's damping remedy
 
   await page.keyboard.press('r')
-  await page.waitForTimeout(600)
-  const reset = await shot()
+  const reset = await settled(page, clip)
+  console.log('reset diff', diffRatio(home, reset))
   expect(diffRatio(home, reset), 'R restores the home frame').toBeLessThan(0.005)
 })
 
-/**
- * FAILS against the current build. Measured: after load `created 6, deleted 0`, unchanged at +2.5 s. The
- * first step change deletes 4 and creates none — `created 6, deleted 4` — and the three rebuilds after it
- * move neither counter. So `live` drops 6 → 2 once and then never moves, and total deletions across four
- * rebuilds are 4, not the ≥12 this asserts.
- * Nothing here is a leak: `created` never grows, so four rebuilds upload no new GPU buffers at all —
- * three.js is re-uploading into the existing buffers rather than allocating per rebuild, which is the
- * property item 11 wants, reached by a mechanism this test does not describe. Both assertions encode the
- * create-then-delete-per-rebuild model instead, so they are wrong about a healthy app. Left as the brief
- * wrote it rather than re-pinned to observed numbers, which would assert a first run.
- */
-test.fixme('[item 11] GPU buffers stay flat across rebuilds: every rebuild deletes what the previous one created', async ({ relief }) => {
-  await relief.open()
+test('[item 11] GPU buffers stay flat across rebuilds: every rebuild deletes what the previous one created', async ({ relief }) => {
+  test.setTimeout(600_000)
+  await relief.open(Q)
   await relief.page.waitForTimeout(500)
   const first = await relief.probe()
   const live0 = first.buffers.created - first.buffers.deleted
@@ -94,10 +97,16 @@ test.fixme('[item 11] GPU buffers stay flat across rebuilds: every rebuild delet
 
   await relief.tab('Relief')
   for (const step of [15, 20, 25, 30]) {
-    const e = expectedFor(`?step=${step}`)
+    const e = expectedFor(`${Q}&step=${step}`)
+    const createdBefore = (await relief.probe()).buffers.created
     await relief.setStepper('step', step)
-    await expect(relief.overlay).toContainText(`${e.hMin} – ${e.hMax} m · ${e.plateauCount} plateaus`)
-    await expect.poll(async () => { const p = await relief.probe(); return p.buffers.created - p.buffers.deleted }, { timeout: 5_000 }).toBe(live0)
+    // 30 s, not the config's 10 s: under runner load the overlay is still `… · building…` well past 10 s.
+    await expect(relief.overlay).toContainText(`${e.hMin} – ${e.hMax} m · ${e.plateauCount} plateaus`, { timeout: 30_000 })
+    // three.js uploads a geometry's buffers only when a frame renders it, and `dispose()` deletes only what
+    // was uploaded. Between frames the counters are mid-swap, so wait for the upload before balancing them.
+    await expect.poll(async () => (await relief.probe()).buffers.created, { timeout: 30_000 }).toBeGreaterThan(createdBefore)
+    await expect.poll(async () => { const p = await relief.probe(); return p.buffers.created - p.buffers.deleted }, { timeout: 30_000 }).toBe(live0)
+    console.log(`buffers after step ${step}`, JSON.stringify((await relief.probe()).buffers))
   }
   const last = await relief.probe()
   // Four rebuilds, each replacing position + uv + index (+ contours): deletions prove disposal ran, not just that nothing was uploaded.
