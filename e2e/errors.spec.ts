@@ -1,5 +1,5 @@
 import { expect, READY, test } from './helpers/app'
-import { expectedFor, fixtureTile } from './helpers/expected'
+import { expectedFor, fixtureTile, placeFixture } from './helpers/expected'
 import { breakNextBuild } from './helpers/hooks'
 
 const HOLE = '12/2102/1374' // south-east tile of the default box; it lies under the region, so its absence reaches the raster
@@ -71,20 +71,33 @@ test('[§4.3] a worker failure shows a banner, keeps the previous relief, and th
   await expect(banner).toHaveCount(0)
 })
 
-test('[item 3] two overlapping loads: the older one resolving last does not overwrite the newer raster', async ({ relief }) => {
+test('[item 3] two overlapping loads: the older one resolving last does not overwrite the newer raster', async ({ relief, page }) => {
   await relief.open(Q)
-  const a = expectedFor(`${Q}&lat=50.95`)
-  const b = expectedFor(`${Q}&lat=51`)
+  // The centre steppers are gone (§5 UC2 owns the centre now), so the two loads are two search picks.
+  const pa = placeFixture('rotselaar'), pb = placeFixture('tremelo')
+  const a = expectedFor(`${Q}&lat=${pa.lat}&lon=${pa.lon}`)
+  const b = expectedFor(`${Q}&lat=${pb.lat}&lon=${pb.lon}`)
   expect(`${a.hMin}-${a.hMax}`).not.toBe(`${b.hMin}-${b.hMax}`) // distinguishable outcomes
+
+  const pick = async (query: string, name: string) => {
+    const box = page.locator('#search')
+    await box.fill(query)
+    await box.press('Enter')
+    const first = page.getByRole('list', { name: 'search results' }).getByRole('button').first()
+    await expect(first).toHaveText(name)
+    await first.click()
+  }
 
   relief.tiles.delayNext(a.tiles.length, 2_500) // load A's tiles are slow
   await relief.tab('Region')
   const issued = relief.tiles.requests.length
-  await relief.setStepper('lat', 50.95)
+  await pick('Rotselaar', pa.name)
   await expect.poll(() => relief.tiles.requests.length).toBe(issued + a.tiles.length)
-  await relief.setStepper('lat', 51) // load B, served immediately
+  // The 1 s Nominatim gate delays the second search, not its load: B's pick lands about a second in,
+  // well inside A's 2 500 ms delay, and B's tiles are served immediately.
+  await pick('Tremelo', pb.name)
 
-  await expect(relief.overlay).toContainText(`51.0000° N`)
+  await expect(relief.overlay).toContainText(`${Math.abs(pb.lat).toFixed(4)}° N · ${Math.abs(pb.lon).toFixed(4)}° E`)
   await expect(relief.overlay).toContainText(`${b.hMin} – ${b.hMax} m · ${b.plateauCount} plateaus`, { timeout: 15_000 })
   await relief.page.waitForTimeout(3_000) // A's delayed tiles have landed by now; the guard must have dropped them
   await expect(relief.overlay).toContainText(`${b.hMin} – ${b.hMax} m · ${b.plateauCount} plateaus`)
