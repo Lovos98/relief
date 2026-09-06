@@ -17,7 +17,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : 3,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
-  timeout: 60_000,
+  /** 90 s, not 60: the UC11 partial-retry test legitimately spends two 30 s waits (`open()` + post-retry range), which summed to exactly the old cap on a loaded machine. */
+  timeout: 90_000,
   expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://localhost:2101',
@@ -45,7 +46,11 @@ export default defineConfig({
      * WebKit covers the download path only (handoff item 7: "Do it in WebKit as well as Chromium").
      * TestProject.testMatch is "matched against the absolute file path", so this regex selects any
      * spec whose filename ends in export.spec.ts.
+     *
+     * CI-only for now: Playwright 1.63.0's WebKit (webkit-2359) segfaults at launch on macOS 26
+     * before any page loads, independent of the app. Drop the CI gate once a Playwright release
+     * launches on this macOS again.
      */
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /export\.spec\.ts$/ },
+    ...(process.env.CI ? [{ name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /export\.spec\.ts$/ }] : []),
   ],
 })
