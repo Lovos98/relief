@@ -1,16 +1,12 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { Page, Route } from '@playwright/test'
-import { FIXTURES } from './fixtures-dir'
+import { FIXTURES, NOMINATIM_FIXTURES, OSM_FIXTURES } from './fixtures-dir'
 
 export type TileKey = string
 export const TILE_PREFIX = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
 export const OSM_PREFIX = 'https://tile.openstreetmap.org/'
 export const NOMINATIM_PREFIX = 'https://nominatim.openstreetmap.org/search'
-
-/** Siblings of the Terrarium fixtures; anchored on `FIXTURES` so all three follow one move. */
-export const OSM_FIXTURES = path.join(FIXTURES, '..', 'osm')
-export const NOMINATIM_FIXTURES = path.join(FIXTURES, '..', 'nominatim')
 
 const notFound = (route: Route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' })
 
@@ -32,6 +28,8 @@ export class TileServer {
   readonly absent: TileKey[] = []
   /** Every OSM texture tile the page asked for, as `z/x/y`, in request order. */
   readonly osmRequests: TileKey[] = []
+  /** OSM requests that got a 404 because no fixture file exists — a spec expecting full map coverage asserts this is empty. */
+  readonly osmAbsent: TileKey[] = []
   /** Every Nominatim query, with the wall clock at which the router saw it — the spec's throttle evidence. */
   readonly searches: { q: string; at: number }[] = []
   missing = new Set<TileKey>()
@@ -98,7 +96,9 @@ export class TileServer {
   private serveOsm(route: Route, key: TileKey): Promise<void> {
     this.osmRequests.push(key)
     const file = path.join(OSM_FIXTURES, `${key}.png`)
-    if (this.osmMissing.has(key) || !existsSync(file)) return notFound(route)
+    const absent = !existsSync(file)
+    if (absent && !this.osmMissing.has(key)) this.osmAbsent.push(key)
+    if (this.osmMissing.has(key) || absent) return notFound(route)
     return route.fulfill({ path: file })
   }
 

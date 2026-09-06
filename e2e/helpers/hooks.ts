@@ -5,7 +5,7 @@ export type Probe = {
   builds: number
   exports: number
   buffers: { created: number; deleted: number }
-  textures: { uploads: number }
+  textures: { uploads: number; subUploads: number }
   breakNextBuild: boolean
 }
 
@@ -21,8 +21,13 @@ declare global {
  *  - `Worker.prototype.postMessage` counts `build` and `export` messages. With `breakNextBuild` set it hands
  *    the worker an empty raster once, so `quantise` throws inside the real worker (item 9).
  *  - WebGL `createBuffer`/`deleteBuffer` on the canvas context count GPU buffers, so disposal across
- *    rebuilds is a number, not a belief. `texImage2D` on the same context counts texture uploads, so
- *    "the map texture reached the GPU" is a number too.
+ *    rebuilds is a number, not a belief.
+ *  - Texture uploads are counted on the same context: `uploads` sums `texImage2D` and `texStorage2D`,
+ *    `subUploads` counts `texSubImage2D`. Three needs all three entry points — a `DataTexture` goes up
+ *    as `texStorage2D` + `texSubImage2D` (r182 sets `useTexStorage` for everything but video), while
+ *    `texImage2D` alone catches only the renderer's 1×1 placeholders, seven of them at construction.
+ *    Both counters are therefore non-zero on a bare page load: a spec asserts a DELTA across a load or
+ *    across the map/plain toggle, never `> 0`.
  */
 export async function installProbe(page: Page): Promise<void> {
   // Playwright 1.63's addInitScript resolves to a Disposable; the contract here is Promise<void>.
@@ -31,7 +36,7 @@ export async function installProbe(page: Page): Promise<void> {
       builds: 0,
       exports: 0,
       buffers: { created: 0, deleted: 0 },
-      textures: { uploads: 0 },
+      textures: { uploads: 0, subUploads: 0 },
       breakNextBuild: false,
     }
     window.__relief = probe
@@ -80,13 +85,21 @@ export async function installProbe(page: Page): Promise<void> {
           probe.buffers.deleted += 1
           del(b)
         }
-        // texImage2D is overloaded (9-arg pixel form and 6-arg source form); forward every argument
-        // untouched so both reach the driver exactly as three.js sent them.
-        const upload = ctx.texImage2D as (this: Ctx, ...args: unknown[]) => void
-        ctx.texImage2D = function (this: Ctx, ...args: unknown[]) {
-          probe.textures.uploads += 1
-          return Reflect.apply(upload, this, args)
-        } as unknown as typeof ctx.texImage2D
+        // Every tex* entry point is overloaded (9-arg pixel form, 6-arg source form, …); forward the
+        // arguments untouched so each reaches the driver exactly as three sent it. `texStorage2D` is
+        // WebGL2-only, so a method that is not there is skipped rather than replaced with a stub.
+        const gl = ctx as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>
+        const count = (name: string, bump: () => void) => {
+          const orig = gl[name]
+          if (typeof orig !== 'function') return
+          gl[name] = function (this: Ctx, ...args: unknown[]) {
+            bump()
+            return Reflect.apply(orig, this, args)
+          }
+        }
+        count('texImage2D', () => (probe.textures.uploads += 1))
+        count('texStorage2D', () => (probe.textures.uploads += 1))
+        count('texSubImage2D', () => (probe.textures.subUploads += 1))
       }
       return ctx
     } as unknown as typeof HTMLCanvasElement.prototype.getContext

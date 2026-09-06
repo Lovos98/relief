@@ -11,8 +11,7 @@ import { textureZoom } from '../../src/core/texture'
 import { cropPrepared, tileSuffix, type TilePlan } from '../../src/core/tiling'
 import { parsePlaces, type Place } from '../../src/store/nominatim'
 import { parseSettings } from '../../src/store/url'
-import { FIXTURES } from './fixtures-dir'
-import { NOMINATIM_FIXTURES } from './tiles'
+import { FIXTURES, NOMINATIM_FIXTURES } from './fixtures-dir'
 
 export type Expected = {
   z: number
