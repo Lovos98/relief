@@ -1,5 +1,6 @@
 import { OrbitControls, OrthographicCamera } from '@react-three/drei'
 import { useEffect, useRef, type ComponentRef } from 'react'
+import * as THREE from 'three'
 import { useSettings } from '../store/settings'
 
 /** Isometric-style default view: equal azimuth, ~35° elevation, orthographic. `R` resets it (§6). */
@@ -24,7 +25,17 @@ export function IsoCamera() {
   return (
     <>
       <OrthographicCamera makeDefault position={[d, d * 0.8, d]} zoom={1.6} near={1} far={footprint * 10} />
-      <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.1} target={[0, 0, 0]} />
+      {/* §5 UC4: the left button belongs to DragRegion, so it is left unmapped — three-stdlib's `onMouseDown`
+          falls through to `STATE.NONE` for a button with no action. drei forwards unknown props to the
+          three-stdlib instance via `{...restProps}` on `<primitive>` (Context7 /pmndrs/drei, OrbitControls.tsx). */}
+      <OrbitControls
+        ref={controls}
+        makeDefault
+        enableDamping
+        dampingFactor={0.1}
+        target={[0, 0, 0]}
+        mouseButtons={{ MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }}
+      />
     </>
   )
 }

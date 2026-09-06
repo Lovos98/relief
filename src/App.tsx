@@ -2,6 +2,8 @@ import { Canvas } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { derive } from './core/derive'
 import { Contours } from './scene/Contours'
+import { DragGroup } from './scene/DragGroup'
+import { DragRegion } from './scene/DragRegion'
 import { IsoCamera } from './scene/IsoCamera'
 import { Relief } from './scene/Relief'
 import { TileCuts } from './scene/TileCuts'
@@ -38,9 +40,13 @@ export default function App() {
             <ambientLight intensity={0.6} />
             <directionalLight position={[300, 500, 200]} intensity={1.2} />
             <IsoCamera />
-            <Relief />
-            <Contours />
-            <TileCuts />
+            {/* §5 UC4: the three layers move with the cursor while a drag is in flight; the grid and the drag plane stay put. */}
+            <DragGroup>
+              <Relief />
+              <Contours />
+              <TileCuts />
+            </DragGroup>
+            <DragRegion />
             <gridHelper args={[2000, 40, '#2a2a2a', '#222']} position={[0, -0.01, 0]} />
           </Canvas>
         </div>

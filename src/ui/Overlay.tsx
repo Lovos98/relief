@@ -18,9 +18,8 @@ export function Overlay() {
         {geometry && ` · ${geometry.plateauCount} plateaus`}
         {building && ' · building…'}
       </div>
-      {/* Plan 2b replaces this with the spec's "Drag moves the region" line once drag-to-move exists. */}
       <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] text-derived">
-        Drag orbits · Scroll zooms · R resets the view
+        Drag moves the region · Scroll zooms · Right-drag orbits
       </div>
       {terrain.status === 'loading' && (
         <div className="absolute left-0 top-0 h-0.5 bg-accent transition-[width]" style={{ width: `${(100 * terrain.done) / terrain.total}%` }} />
