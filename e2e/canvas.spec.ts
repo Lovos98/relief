@@ -38,24 +38,29 @@ type Clip = { x: number; y: number; width: number; height: number }
  * before the bytes converge. It is also the metric the assertions below use, so "settled" means settled by
  * the same measure the test judges by.
  *
- * ponytail: on deadline it returns the last frame rather than throwing — an unsettled frame can only inflate
- * a diff, never shrink one, so the assertion still fails, and it fails with a real ratio instead of a timeout.
- * It logs when that happens, so a failure says whether the view had stopped.
+ * Failing to settle throws. A moving frame is not evidence: as a baseline it makes the next comparison
+ * vacuous, because residual damping alone can carry a diff past its threshold.
+ *
+ * 150 s, so that four settles plus `open()` and the captures stay under the test's 900 s cap — the settle
+ * failure is then what fires, never a test timeout that says nothing about the view.
  */
+const SETTLE_MS = 150_000
+
 async function settled(page: Page, clip: Clip): Promise<Png> {
-  const deadline = Date.now() + 180_000
+  const deadline = Date.now() + SETTLE_MS
   let prev = decodePng(await page.screenshot({ clip }))
   for (;;) {
     await page.waitForTimeout(300)
     const next = decodePng(await page.screenshot({ clip }))
-    if (diffRatio(prev, next) === 0) return next
-    if (Date.now() > deadline) {
-      console.log('settle: deadline hit, frame still moving')
-      return next
-    }
+    const ratio = diffRatio(prev, next)
+    if (ratio === 0) return next
+    if (Date.now() > deadline) throw new Error(`frame did not settle within ${SETTLE_MS} ms (last diff ${ratio})`)
     prev = next
   }
 }
+
+/** The only record of the measured ratios on a CI run — an assertion prints its threshold, never its margin. */
+const log = (what: string, value: number) => console.log(`[canvas] ${what}`, value)
 
 test('[§6] the canvas shows the relief; drag orbits, scroll zooms, R returns to the home view', async ({ relief, page }) => {
   test.setTimeout(900_000)
@@ -63,7 +68,7 @@ test('[§6] the canvas shows the relief; drag orbits, scroll zooms, R returns to
   await relief.open(Q)
   const clip = (await page.locator('canvas').boundingBox())!
   const home = await settled(page, clip)
-  console.log('non-background', nonBackgroundRatio(home))
+  log('non-background', nonBackgroundRatio(home))
   expect(nonBackgroundRatio(home), 'not a blank frame').toBeGreaterThan(0.05)
 
   const cx = clip.x + clip.width / 2, cy = clip.y + clip.height / 2
@@ -72,25 +77,27 @@ test('[§6] the canvas shows the relief; drag orbits, scroll zooms, R returns to
   await page.mouse.move(cx + 200, cy + 60, { steps: 12 })
   await page.mouse.up()
   const orbited = await settled(page, clip)
-  console.log('drag diff', diffRatio(home, orbited))
+  log('drag diff', diffRatio(home, orbited))
   expect(diffRatio(home, orbited), 'drag changed the view').toBeGreaterThan(0.02)
 
   await page.mouse.move(cx, cy)
   await page.mouse.wheel(0, -600)
   const zoomed = await settled(page, clip)
-  console.log('wheel diff', diffRatio(orbited, zoomed))
+  log('wheel diff', diffRatio(orbited, zoomed))
   expect(diffRatio(orbited, zoomed), 'scroll changed the view').toBeGreaterThan(0.02)
 
   await page.keyboard.press('r')
   const reset = await settled(page, clip)
-  console.log('reset diff', diffRatio(home, reset))
+  log('reset diff', diffRatio(home, reset))
   expect(diffRatio(home, reset), 'R restores the home frame').toBeLessThan(0.005)
 })
 
-test('[item 11] GPU buffers stay flat across rebuilds: every rebuild deletes what the previous one created', async ({ relief }) => {
+test('[item 11] GPU buffers stay flat across rebuilds: every rebuild deletes what the previous one created', async ({ relief, page }) => {
   test.setTimeout(600_000)
   await relief.open(Q)
-  await relief.page.waitForTimeout(500)
+  // A settled frame means at least two frames rendered, so every buffer the first geometry needs is uploaded.
+  // A bare wall-clock wait can read `live0` mid-upload, and no later poll would ever match that partial count.
+  await settled(page, (await page.locator('canvas').boundingBox())!)
   const first = await relief.probe()
   const live0 = first.buffers.created - first.buffers.deleted
   expect(first.buffers.created).toBeGreaterThan(0)
@@ -106,7 +113,7 @@ test('[item 11] GPU buffers stay flat across rebuilds: every rebuild deletes wha
     // was uploaded. Between frames the counters are mid-swap, so wait for the upload before balancing them.
     await expect.poll(async () => (await relief.probe()).buffers.created, { timeout: 30_000 }).toBeGreaterThan(createdBefore)
     await expect.poll(async () => { const p = await relief.probe(); return p.buffers.created - p.buffers.deleted }, { timeout: 30_000 }).toBe(live0)
-    console.log(`buffers after step ${step}`, JSON.stringify((await relief.probe()).buffers))
+    console.log(`[canvas] buffers after step ${step}`, JSON.stringify((await relief.probe()).buffers))
   }
   const last = await relief.probe()
   // Four rebuilds, each replacing position + uv + index (+ contours): deletions prove disposal ran, not just that nothing was uploaded.
