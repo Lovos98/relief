@@ -61,7 +61,10 @@ test('[§5 UC9] the default A3 export disables the button while the worker runs 
   const button = relief.toolbar.getByRole('button', { name: 'Download ZIP · 4 tiles' })
   const downloadPromise = page.waitForEvent('download')
   await button.click()
-  await expect(relief.toolbar.getByRole('button', { name: /Building \d \/ 4…|Download ZIP · 4 tiles/ })).toBeDisabled()
+  // The A3 export takes well over a second (four 297² tiles into a 74 MB archive), so the progress state is observable; if exports ever get faster than Playwright's first poll this assertion is the one to revisit.
+  const running = relief.toolbar.getByRole('button', { name: /^Building \d+ \/ 4…$/ })
+  await expect(running).toBeVisible()
+  await expect(running).toBeDisabled()
   const download = await downloadPromise
   await expect(button).toBeEnabled({ timeout: 60_000 })
 
