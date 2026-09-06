@@ -3,8 +3,10 @@ import { DEFAULTS, LIMITS } from '../../core/settings'
 import { useSettings, useSettingsValue } from '../../store/settings'
 import { useTerrain } from '../../store/terrain'
 import { Derived, Field, Note, Section } from '../kit/Field'
+import { Segmented } from '../kit/Segmented'
 import { Stepper } from '../kit/Stepper'
 import { Toggle } from '../kit/Toggle'
+import { TEXTURES } from '../Toolbar'
 
 export function ReliefTab() {
   const settings = useSettingsValue()
@@ -38,6 +40,9 @@ export function ReliefTab() {
         </Field>
       </Section>
       <Section title="View">
+        <Field label="Texture">
+          <Segmented ariaLabel="texture" options={TEXTURES} value={view.texture} onChange={(texture) => set({ view: { texture } })} />
+        </Field>
         <Field label="Contour lines">
           <Toggle ariaLabel="contour lines" checked={view.contours} onChange={(contours) => set({ view: { contours } })} />
         </Field>

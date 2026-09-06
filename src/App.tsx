@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { derive } from './core/derive'
 import { Contours } from './scene/Contours'
 import { DragGroup } from './scene/DragGroup'
@@ -18,17 +18,36 @@ export default function App() {
   const relief = useSettings((s) => s.relief)
   const gridN = useSettings((s) => derive(s).gridN)
   const cellMM = useSettings((s) => derive(s).cellMM)
+  const texture = useSettings((s) => s.view.texture)
   const raster = useTerrain((s) => (s.terrain.status === 'ready' ? s.terrain.raster : null))
   const loading = useTerrain((s) => s.terrain.status === 'loading')
   const load = useTerrain((s) => s.load)
   const resample = useTerrain((s) => s.resample)
   const rebuild = useTerrain((s) => s.rebuild)
+  const loadTexture = useTerrain((s) => s.loadTexture)
+  const resampleTexture = useTerrain((s) => s.resampleTexture)
+  const loadedKey = useRef<string | null>(null)
 
   /** Three effects, three costs (§5 UC5, UC6): centre or size refetches; rotation or grid size resamples the kept mosaic;
-   *  a new raster, new relief params or a new cell size rebuild. Nothing else calls rebuild, so a grid change builds once. */
+   *  a new raster, new relief params or a new cell size rebuild. Nothing else calls rebuild, so a grid change builds once.
+   *  The texture is display-only and has its own two effects, in the same shape: a toggle to `map` fetches once and
+   *  `plain` never fetches (Ruling 7), and a rotation resamples the kept RGBA mosaic without a round trip. */
   useEffect(() => { void load({ lat, lon, sizeKm }) }, [load, lat, lon, sizeKm])
   useEffect(() => { resample() }, [resample, rotationDeg, gridN])
   useEffect(() => { rebuild() }, [rebuild, raster, relief, cellMM])
+  /** One fetch per region, so toggling back to `map` shows the kept mosaic instead of asking OSM again (Ruling 7);
+   *  a load that failed leaves the store `idle`, and that is what lets the next toggle retry. `rotationDeg` is
+   *  deliberately not a dependency: the loader fetches the 45° box whatever the rotation is, and lands through
+   *  `resampleTexture`, which re-reads the live rotation. Listing it would refetch on every rotation step. */
+  useEffect(() => {
+    const key = `${lat},${lon},${sizeKm}`
+    if (texture !== 'map') return
+    if (loadedKey.current === key && useTerrain.getState().texture.status !== 'idle') return
+    loadedKey.current = key
+    void loadTexture({ lat, lon, sizeKm, rotationDeg })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadTexture, texture, lat, lon, sizeKm])
+  useEffect(() => { resampleTexture() }, [resampleTexture, rotationDeg])
 
   return (
     <main className="flex h-full flex-col bg-canvas text-ink lg:flex-row">
