@@ -24,6 +24,9 @@ describe('[Ruling 7] resampleRgba', () => {
     expect(Array.from(a.subarray(0, 4))).toEqual([255, 0, 0, 255]) // row 0, col 0 → west → red
     expect(Array.from(a.subarray(12, 16))).toEqual([0, 0, 255, 255]) // row 0, col 3 → east → blue
     const b = resampleRgba(twoTiles(), { ...region, rotationDeg: 90 }, 4)
+    // Row 0 samples north = +half; rotating +90° sends that to east' = -half, i.e. west of the
+    // seam → red. Pins the rotation sign together with row 0 = north: negating theta yields blue.
+    expect(Array.from(b.subarray(0, 4))).toEqual([255, 0, 0, 255])
     expect(Array.from(b.subarray(0, 4))).toEqual(Array.from(b.subarray(12, 16))) // one colour per row now
     expect(Array.from(b.subarray(0, 4))).not.toEqual(Array.from(b.subarray(48, 52)))
   })
@@ -31,6 +34,6 @@ describe('[Ruling 7] resampleRgba', () => {
   it('[Ruling 7] picks the deepest zoom whose 45° box needs at most 36 tiles', () => {
     const z = textureZoom({ lat: 50.883073, lon: 4.70106, sizeKm: 8, rotationDeg: 0 })
     expect(z).toBe(13)
-    expect(textureZoom({ lat: 50.883073, lon: 4.70106, sizeKm: 25, rotationDeg: 0 })).toBeLessThan(13)
+    expect(textureZoom({ lat: 50.883073, lon: 4.70106, sizeKm: 25, rotationDeg: 0 })).toBe(11)
   })
 })
