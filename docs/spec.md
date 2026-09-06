@@ -82,8 +82,6 @@ type PrintSettings = {
 type ViewSettings = { texture: 'map' | 'plain'; contours: boolean; cuts: boolean }
 ```
 
-`texture` is built with the map layer (plan 2b); `contours` and `cuts` in plan 2.
-
 Defaults reproduce the Leuven print: 50.883073 N, 4.701060 E, 8 km, 0°, 10 m, 5 mm,
 3 mm, σ 1.5, A3, Bambu X1 (256 × 256), 5 mm margin, map texture,
 contours on, cuts off.
@@ -131,8 +129,8 @@ A missing tile (sea, outside coverage) is filled with 0 m. The banner names the 
 | Source | URL | Notes |
 | --- | --- | --- |
 | Elevation | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` | `h = R*256 + G + B/256 − 32768`. Zoom: smallest `z ≤ 14` whose ground resolution at the region's latitude is ≤ 30 m. |
-| Map tiles | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Attribution "© OpenStreetMap contributors" always visible. Usage policy allows a low-traffic tool; MapTiler is the swap if that changes. |
-| Search | `https://nominatim.openstreetmap.org/search?q=…&format=json&limit=5` | ≥ 1 s between requests, attribution shown next to results. |
+| Map tiles | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Attribution "© OpenStreetMap contributors" always visible. Usage policy allows a low-traffic tool; MapTiler is the swap if that changes. Fetched only while `texture` is `map`; ≤ 36 tiles per texture at a zoom chosen for a 1024² texture. |
+| Search | `https://nominatim.openstreetmap.org/search?q=…&format=json&limit=5` | ≥ 1 s between requests, attribution shown next to results. Search fires on Enter, never per keystroke; the browser's Referer identifies the app. |
 
 Failed tile fetches retry twice with backoff; a tile still missing after that is `partial`
 data, not an error. A network failure on every tile is an `error`.
@@ -149,7 +147,7 @@ data, not an error. A network failure on every tile is an `error`.
 | UC6 | Change any Relief setting | Rebuild from the cached raster; no refetch. Under 1 s for 8 km in v1; the 200 ms target applies once the geometry sink writes typed arrays instead of JS arrays (first task of plan 2). |
 | UC7 | Toggle texture / contours / cuts | Display only; no rebuild of geometry. |
 | UC8 | Set footprint or bed | Tile plan and tile size update; cut lines update if shown. |
-| UC9 | Export STL | Worker builds per-tile solids; 1 × 1 → `relief-<place>-<size>km-<step>m.stl` (`<place>` is `<lat>-<lon>` to three decimals until search exists); more → `.zip` with one `.stl` per tile. A 2 × 2 plan uses compass names (`sw`, `se`, `nw`, `ne`); larger plans use `r{row}c{col}`, row 1 at the south. Button shows progress and is disabled while running. |
+| UC9 | Export STL | Worker builds per-tile solids; 1 × 1 → `relief-<place>-<size>km-<step>m.stl` (`<place>` is `<lat>-<lon>` to three decimals; a place name is not part of the URL state, so it cannot survive a reload); more → `.zip` with one `.stl` per tile. A 2 × 2 plan uses compass names (`sw`, `se`, `nw`, `ne`); larger plans use `r{row}c{col}`, row 1 at the south. Button shows progress and is disabled while running. |
 | UC10 | Share | Copy the URL; opening it reproduces the exact state. |
 | UC11 | Partial or failed data | Region tab shows "partial data: N tiles missing" or the error with a retry button. Previous relief stays. |
 | UC12 | Region too large | Size stepper stops at 25 km; the URL is clamped on load. |
@@ -160,17 +158,18 @@ Layout A from the brainstorm: the gridplanner model.
 
 - **Viewport**: full-bleed three.js canvas, dark background, isometric default camera
   (azimuth 45°, elevation ~35°), orbit controls, `R` resets the view. Bottom-left overlay:
-  centre coordinates, size, elevation range, in monospace. Bottom-centre hint: "Drag moves
-  the region · Scroll zooms · Right-drag orbits". Until drag-to-move lands (plan 2b) the hint
-  reads *Drag orbits · Scroll zooms · R resets the view*. Loading state: a thin progress bar
-  at the top of the viewport and a dimmed previous relief.
-- **Toolbar** (floating, top-centre): search field, texture toggle, export, settings.
+  centre coordinates, size, elevation range, in monospace. Each corner of the relief carries a
+  small monospace label with that corner's latitude and longitude (four decimals, no compass
+  letters — under rotation the raster's north-west corner is not geographic north-west);
+  display only. Bottom-centre hint: "Drag moves the region · Scroll zooms · Right-drag
+  orbits". Loading state: a thin progress bar at the top of the viewport and a dimmed previous
+  relief.
+- **Toolbar** (floating, top-centre): texture toggle, export.
 - **Panel** (right, 320 px, three tabs):
   - *Region*: search, mini-map (Leaflet, OSM tiles, draggable square, attribution), size
     and rotation steppers, corner coordinates, derived: source, elevation range, tile count
-    and bytes. Until search and the mini-map land (plan 2b) the Region tab carries latitude
-    and longitude steppers under *Centre*; UC11's banners and their Retry button live in this
-    tab, and the tab label carries a `!` while data is partial or failed.
+    and bytes. UC11's banners and their Retry button live in this tab, and the tab label
+    carries a `!` while data is partial or failed.
   - *Relief*: step, plate height, base; derived plateaus and total height, exaggeration.
     Smoothing sigma (0 = off). View: texture, contours, cuts. Note: "View settings do not
     affect the export."
@@ -294,8 +293,9 @@ the UI test.
 
 1. A photo of the printed Leuven relief for the README and the portfolio card. Without it
    the hero is a render.
-2. Nominatim requires a valid identifying `User-Agent` or `Referer`; browsers send the
-   Referer automatically — confirm that satisfies their policy or switch to Photon.
+2. Nominatim requires a valid identifying `User-Agent` or `Referer`. **Decided — Referer.**
+   Browsers send it and the app cannot set a User-Agent; Photon is the swap if Nominatim
+   objects.
 3. Whether the "smooth edges" variant ships in v1 or moves to v2 with the other extras.
    **Decided — v2** (see §2). The spec listed it in v1 because the Python tool had it; it is
    the least-tested part.
@@ -315,3 +315,4 @@ the UI test.
 - v1.2 — 2026-09-05 — §4.3 ready.missing; §5 UC6 latency target staged; after the final review.
 - v1.3 — 2026-09-05 — §2, §4.1, §4.2, §5, §6, §7, §11: edges/median to v2; tile plan per axis and grid rule; rotation resamples; interim centre steppers and hint copy; module split for tiled export. Before plan 2.
 - v1.4 — 2026-09-06 — §7.1 step 1 defers the cell size to §4.2's gridN rule. After plan 2.
+- v1.5 — 2026-09-06 — §4.1, §4.4, §5 UC9, §6, §11: search in the Region tab only, texture and search sources, corner labels, interim sentences removed, Referer decided. Before plan 2b.

@@ -1,7 +1,7 @@
 import { expect, test } from './helpers/app'
 import { expectedFor } from './helpers/expected'
 
-const DEFAULT_URL = '?lat=50.883073&lon=4.701060&size=8&rot=0&step=10&plate=5&base=3&smooth=1.5&foot=297&bed=x1&margin=5&contours=1&cuts=0'
+const DEFAULT_URL = '?lat=50.883073&lon=4.701060&size=8&rot=0&step=10&plate=5&base=3&smooth=1.5&foot=297&bed=x1&margin=5&contours=1&cuts=0&tex=map'
 
 test('[§5 UC1] opening the app loads Leuven, builds the relief in the worker and populates the URL', async ({ relief, page }) => {
   const e = expectedFor('')

@@ -10,7 +10,7 @@ export type PrintSettings = {
   /** §4.2: honoured only when it does not go below the derived plan; see tiling.ts. */
   tilesOverride?: { cols: number; rows: number }
 }
-export type ViewSettings = { contours: boolean; cuts: boolean }
+export type ViewSettings = { texture: 'map' | 'plain'; contours: boolean; cuts: boolean }
 export type Settings = { region: Region; relief: ReliefSettings; print: PrintSettings; view: ViewSettings }
 
 /** §4.1 bed sizes, mm (width × depth). */
@@ -40,5 +40,5 @@ export const DEFAULTS: Settings = {
   region: { lat: 50.883073, lon: 4.70106, sizeKm: 8, rotationDeg: 0 },
   relief: { stepM: 10, plateMM: 5, baseMM: 3, smoothSigma: 1.5 },
   print: { footprintMM: 297, bed: { preset: 'x1', widthMM: 256, depthMM: 256 }, marginMM: 5 },
-  view: { contours: true, cuts: false },
+  view: { texture: 'map', contours: true, cuts: false },
 }

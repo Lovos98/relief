@@ -49,7 +49,10 @@ export function parseSettings(search: string): Settings {
       marginMM: num(q, 'margin', d.print.marginMM, LIMITS.marginMM),
       ...(tilesOverride && { tilesOverride }),
     },
-    view: { contours: flag(q, 'contours', d.view.contours), cuts: flag(q, 'cuts', d.view.cuts) },
+    view: {
+      texture: q.get('tex') === 'plain' ? 'plain' : 'map',
+      contours: flag(q, 'contours', d.view.contours), cuts: flag(q, 'cuts', d.view.cuts),
+    },
   }
 }
 
@@ -59,7 +62,7 @@ export function serializeSettings(s: Settings): string {
     lat: r.lat.toFixed(6), lon: r.lon.toFixed(6), size: String(r.sizeKm), rot: String(r.rotationDeg),
     step: String(f.stepM), plate: String(f.plateMM), base: String(f.baseMM), smooth: String(f.smoothSigma),
     foot: String(p.footprintMM), bed: p.bed.preset, margin: String(p.marginMM),
-    contours: v.contours ? '1' : '0', cuts: v.cuts ? '1' : '0',
+    contours: v.contours ? '1' : '0', cuts: v.cuts ? '1' : '0', tex: v.texture,
   })
   if (p.bed.preset === 'custom') { q.set('bedw', String(p.bed.widthMM)); q.set('bedd', String(p.bed.depthMM)) }
   if (p.tilesOverride) q.set('tiles', `${p.tilesOverride.cols}x${p.tilesOverride.rows}`)

@@ -12,7 +12,7 @@ describe('settings ↔ URL', () => {
       region: { lat: 46.5, lon: 7.75, sizeKm: 12, rotationDeg: 30 },
       relief: { stepM: 25, plateMM: 4, baseMM: 2, smoothSigma: 1 },
       print: { footprintMM: 210, bed: { preset: 'custom' as const, widthMM: 300, depthMM: 200 }, marginMM: 8, tilesOverride: { cols: 3, rows: 2 } },
-      view: { contours: false, cuts: true },
+      view: { texture: 'plain' as const, contours: false, cuts: true },
     }
     expect(parseSettings(serializeSettings(s))).toEqual(s)
   })
@@ -45,7 +45,7 @@ describe('settings ↔ URL', () => {
     expect(parseSettings('?tiles=axb').print.tilesOverride).toBeUndefined()
   })
   it('view flags read 1/0 and fall back on anything else', () => {
-    expect(parseSettings('?contours=0&cuts=1').view).toEqual({ contours: false, cuts: true })
+    expect(parseSettings('?contours=0&cuts=1').view).toEqual({ texture: 'map', contours: false, cuts: true })
     expect(parseSettings('?contours=yes').view.contours).toBe(DEFAULTS.view.contours)
   })
   it('empty values fall back to defaults', () => {
@@ -54,5 +54,16 @@ describe('settings ↔ URL', () => {
   it('serialises coordinates to 6 decimals', () => {
     expect(serializeSettings(DEFAULTS)).toContain('lat=50.883073')
     expect(serializeSettings(DEFAULTS)).toContain('lon=4.701060')
+  })
+})
+
+describe('[§4.1] tex', () => {
+  it('defaults to map, round-trips plain, and ignores junk', () => {
+    expect(parseSettings('').view.texture).toBe('map')
+    expect(parseSettings('?tex=plain').view.texture).toBe('plain')
+    expect(parseSettings('?tex=shiny').view.texture).toBe('map')
+    const s = parseSettings('?tex=plain')
+    expect(serializeSettings(s)).toContain('&contours=1&cuts=0&tex=plain')
+    expect(parseSettings(serializeSettings(s)).view.texture).toBe('plain')
   })
 })

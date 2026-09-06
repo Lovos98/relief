@@ -25,7 +25,7 @@ describe('settings store merge', () => {
   })
   it('patching one view flag keeps the other', () => {
     useSettings.getState().set({ view: { cuts: true } })
-    expect(useSettings.getState().view).toEqual({ contours: true, cuts: true })
+    expect(useSettings.getState().view).toEqual({ ...DEFAULTS.view, cuts: true })
   })
 
   // App.tsx refetches on region identity and resamples on print-derived values. A new object here means every step change redownloads the tiles.
