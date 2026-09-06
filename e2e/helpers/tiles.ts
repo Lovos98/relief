@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
+import { FIXTURES } from './fixtures-dir'
 
 export type TileKey = string
 export const TILE_PREFIX = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
-const FIXTURES = path.resolve('e2e/fixtures/terrarium')
 
 /**
  * The local tile server: Playwright's request router answers every Terrarium request from the committed

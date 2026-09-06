@@ -11,8 +11,10 @@ import { expectedFor } from './helpers/expected'
  */
 test.describe.configure({ timeout: 180_000 })
 
+/** Only where `parseStl` needs a standalone `ArrayBuffer`: this copies the whole entry, up to ~18 MB a tile. */
 const toBuffer = (u8: Uint8Array): ArrayBuffer => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer
-const headerCount = (buf: ArrayBuffer) => new DataView(buf).getUint32(80, true)
+/** Four header bytes, read in place — no copy. */
+const headerCount = (u8: Uint8Array) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(80, true)
 
 test('[§5 UC9] a 2 × 2 plan downloads a zip of four compass-named closed STLs, in worker order', async ({ relief, page }) => {
   const q = '?foot=100&tiles=2x2'
@@ -28,10 +30,10 @@ test('[§5 UC9] a 2 × 2 plan downloads a zip of four compass-named closed STLs,
   const zip = unzipSync(new Uint8Array(readFileSync(await download.path())))
   expect(Object.keys(zip)).toEqual(e.entries.map((x) => x.name))
   for (const { name, triangles } of e.entries) {
-    const buf = toBuffer(zip[name]!)
-    expect(headerCount(buf), name).toBe(triangles)
-    expect(buf.byteLength, name).toBe(84 + 50 * triangles)
-    const { positions, indices } = parseStl(buf)
+    const entry = zip[name]!
+    expect(headerCount(entry), name).toBe(triangles)
+    expect(entry.byteLength, name).toBe(84 + 50 * triangles)
+    const { positions, indices } = parseStl(toBuffer(entry))
     expect(isClosed(positions, indices), `${name} is closed`).toBe(true)
   }
   expect((await relief.probe()).exports).toBe(1)
@@ -48,10 +50,10 @@ test('[§5 UC9] a 1 × 1 plan downloads a single STL with the bare name', async 
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
   expect(download.suggestedFilename()).toBe(`${e.name}.stl`)
 
-  const buf = toBuffer(new Uint8Array(readFileSync(await download.path())))
-  expect(headerCount(buf)).toBe(e.entries[0]!.triangles)
-  expect(buf.byteLength).toBe(84 + 50 * e.entries[0]!.triangles)
-  const { positions, indices } = parseStl(buf)
+  const file = new Uint8Array(readFileSync(await download.path()))
+  expect(headerCount(file)).toBe(e.entries[0]!.triangles)
+  expect(file.byteLength).toBe(84 + 50 * e.entries[0]!.triangles)
+  const { positions, indices } = parseStl(toBuffer(file))
   expect(isClosed(positions, indices)).toBe(true)
 })
 
@@ -71,7 +73,7 @@ test('[§5 UC9] the default A3 export disables the button while the worker runs 
   const zip = unzipSync(new Uint8Array(readFileSync(await download.path())))
   expect(Object.keys(zip)).toEqual(e.entries.map((x) => x.name))
   for (const { name, triangles } of e.entries) {
-    expect(headerCount(toBuffer(zip[name]!)), name).toBe(triangles)
+    expect(headerCount(zip[name]!), name).toBe(triangles)
     expect(zip[name]!.byteLength, name).toBe(84 + 50 * triangles)
   }
 })

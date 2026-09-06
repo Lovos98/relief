@@ -9,8 +9,7 @@ import { resampleRegion } from '../../src/core/resample'
 import { decodeTerrarium } from '../../src/core/terrain'
 import { cropPrepared, tileSuffix, type TilePlan } from '../../src/core/tiling'
 import { parseSettings } from '../../src/store/url'
-
-const FIXTURES = path.resolve('e2e/fixtures/terrarium')
+import { FIXTURES } from './fixtures-dir'
 
 export type Expected = {
   z: number

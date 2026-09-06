@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/app'
 import { expectedFor } from './helpers/expected'
-import { decodePng, diffRatio } from './helpers/pixels'
+import { settled } from './helpers/frames'
+import { diffRatio } from './helpers/pixels'
 
 /** A 100 mm footprint builds a 200² grid instead of 594². These scenarios are about settings wiring,
  *  not mesh size, and the smaller build keeps each one well inside the test cap on a software-GL runner.
@@ -121,39 +122,35 @@ test('[item 18] one trigger, one build: a footprint change posts exactly one bui
   expect((await relief.probe()).builds).toBe(builds + 1)
 })
 
-/**
- * BLOCKED on the runner's render noise, not on the app. `?foot=100` (a 200² grid instead of 594²) did
- * fix the canvas readback that used to hang, and the field half of this test passes. The pixel half
- * cannot decide anything here: measured on this host, two frames taken 400 ms apart with no input at
- * all differ by 3.9 % of pixels, typing `r` in the field differs by 3.4 %, and a real camera reset —
- * `r` pressed with the canvas focused — differs by only 5.2 %. The signal does not clear the noise
- * floor, so no threshold separates "reset" from "did not reset". Needs a camera-state readout rather
- * than a screenshot, or a host whose frames are reproducible.
- */
-test.fixme('[§6] typing r in a text input edits the field and does not reset the view', async ({ relief, page }) => {
+test('[§6] typing r in a text input edits the field and does not reset the view', async ({ relief, page }) => {
+  test.setTimeout(600_000) // two frame settles at software-GL frame rates; the 90 s config cap buys one.
+  /** canvas.spec's window: a short canvas is fewer fragments per frame, and every frame here is paid for twice. */
+  await page.setViewportSize({ width: 800, height: 600 })
   await relief.open(Q)
+
   const canvas = page.locator('canvas')
   const box = (await canvas.boundingBox())!
-  /** `page.screenshot({ clip })` grabs the same pixels without `locator.screenshot`'s actionability
-   *  pass, which never settles against R3F's continuous rAF loop. */
-  const shot = async () => decodePng(await page.screenshot({ clip: box }))
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2
   await page.mouse.move(cx, cy)
   await page.mouse.down()
-  await page.mouse.move(cx + 160, cy + 40, { steps: 12 })
+  await page.mouse.move(cx + 200, cy + 60, { steps: 12 })
   await page.mouse.up()
 
   await relief.tab('Relief')
   const step = page.locator('#step')
   await step.click()
-  /** Both frames bracket the keystroke and nothing else, so orbit damping — which is still redrawing
-   *  well past the drag on a software-GL runner — cannot be mistaken for a camera reset. */
-  await page.waitForTimeout(800)
-  const before = await shot()
+  /** The clip is read after the tab switch, not before: under 1024 px the panel sits below the canvas and
+   *  its height is content-driven, so switching tabs resizes the canvas. A stale box would compare two
+   *  different viewports and blame the keystroke. */
+  const clip = (await canvas.boundingBox())!
+  /** The drag is what makes the assertion falsifiable: it leaves the camera far from the home view (0.2 of
+   *  pixels, measured), so a guard that let `r` reach OrbitControls would reset to home and blow the
+   *  threshold. Both frames are settled, so residual orbit damping cannot masquerade as that reset. */
+  const orbited = await settled(page, clip)
   await page.keyboard.type('r')
   await expect(step).toHaveValue('r')                              // the character reached the field
-  await page.waitForTimeout(400)
-  expect(diffRatio(await shot(), before)).toBeLessThan(0.005)      // the camera did not move
+  const after = await settled(page, clip)
+  expect(diffRatio(after, orbited), 'the camera did not move').toBeLessThan(0.005)
   await page.keyboard.press('Escape')
   await expect(step).toHaveValue('10')                             // Escape reverts the draft
 })

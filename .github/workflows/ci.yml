@@ -7,7 +7,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 40, not 20: canvas.spec's per-test caps are 900 s and 600 s and the config retries once, so a slow but
+    # recoverable run must finish as a test result rather than be killed as a job cancellation.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
