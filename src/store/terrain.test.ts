@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { regionTiles } from '../core/geo'
+import { regionTiles, tileToLonLat } from '../core/geo'
 import { DEFAULTS } from '../core/settings'
+import type { RgbaMosaic } from '../core/texture'
 import type { Mosaic } from '../core/types'
 import { useSettings } from './settings'
 import { useTerrain } from './terrain'
@@ -83,6 +84,54 @@ describe('useTerrain.resample', () => {
     expect(d[SW]!).toBeGreaterThan(d[NW]!)
 
     expect(readyTerrain().mosaic).toBe(mosaic)
+  })
+})
+
+/** Two z12 tiles side by side, left red and right blue — the `core/texture.test.ts` fixture,
+ *  driven through the store so the colour tells you which side of the seam a texel sampled. */
+function twoTiles(): RgbaMosaic {
+  const data = new Uint8ClampedArray(512 * 256 * 4)
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) {
+    const o = (y * 512 + x) * 4
+    data[o] = x < 256 ? 255 : 0
+    data[o + 2] = x < 256 ? 0 : 255
+    data[o + 3] = 255
+  }
+  return { data, width: 512, height: 256, x0: 2101, y0: 1373, z: 12 }
+}
+
+describe('useTerrain.resampleTexture', () => {
+  /** The shared edge of the two tiles, half a tile down: the region straddles it. */
+  const seam = tileToLonLat(2102, 1373.5, 12)
+  const region = { lat: seam.lat, lon: seam.lon, sizeKm: 2, rotationDeg: 0 }
+
+  beforeEach(() => {
+    useSettings.setState({ region })
+    useTerrain.setState({ texture: { status: 'ready', mosaic: twoTiles(), rgba: null } })
+  })
+
+  it('[§5 UC7] resamples the kept mosaic west→east at 0° and north→south at 90° — rotation never refetches', () => {
+    const mosaic = useTerrain.getState().texture.mosaic
+    useTerrain.getState().resampleTexture(4)
+    const a = useTerrain.getState().texture.rgba!
+    expect(a.n).toBe(4)
+    expect(Array.from(a.data.subarray(0, 4))).toEqual([255, 0, 0, 255])
+    expect(Array.from(a.data.subarray(12, 16))).toEqual([0, 0, 255, 255])
+
+    useSettings.setState({ region: { ...region, rotationDeg: 90 } })
+    useTerrain.getState().resampleTexture(4)
+    const b = useTerrain.getState().texture.rgba!
+    /** A quarter turn puts the seam across the rows: row 0 is one colour end to end, row 3 the other. */
+    expect(Array.from(b.data.subarray(0, 4))).toEqual(Array.from(b.data.subarray(12, 16)))
+    expect(Array.from(b.data.subarray(0, 4))).not.toEqual(Array.from(b.data.subarray(48, 52)))
+
+    expect(useTerrain.getState().texture.mosaic).toBe(mosaic)
+  })
+
+  it('[§5 UC7] does nothing without a mosaic — a rotation before the first load is not an error', () => {
+    useTerrain.setState({ texture: { status: 'idle', mosaic: null, rgba: null } })
+    useTerrain.getState().resampleTexture(4)
+    expect(useTerrain.getState().texture.rgba).toBeNull()
   })
 })
 
