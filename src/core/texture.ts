@@ -4,6 +4,10 @@ import type { Region } from './types'
 /** An RGBA raster stitched from web-mercator tiles; (x0, y0) is the top-left tile at zoom z. */
 export type RgbaMosaic = { data: Uint8ClampedArray; width: number; height: number; x0: number; y0: number; z: number }
 
+/** The untextured top colour: the loader paints a missing tile with it and the scene tints
+ *  the plain material with it, so an unmapped patch is indistinguishable from `Plain`. */
+export const PLAIN_TINT = '#d9d4c3'
+
 /**
  * Nearest-neighbour resample of an RGBA tile mosaic onto n×n, row 0 north — the sample points
  * of resample.ts, so texel (i, j) covers grid cell (i, j).

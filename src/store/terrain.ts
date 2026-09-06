@@ -123,9 +123,17 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
   loadTexture: async (region) => {
     const g = ++textureGeneration
     set((s) => ({ texture: { ...s.texture, status: 'loading' } }))
-    const mosaic = await loadMosaic(region)
+    let mosaic: RgbaMosaic
+    try {
+      mosaic = await loadMosaic(region)
+    /** No console line: a missing texture is a plain top, which is a legal view, not a failure
+     *  the user is waiting on. `idle` is what lets a later toggle try again. */
+    } catch { if (g === textureGeneration) set((s) => ({ texture: { ...s.texture, status: 'idle' } })); return }
     if (g !== textureGeneration) return
-    set({ texture: { status: 'ready', mosaic, rgba: { data: resampleRgba(mosaic, region, TEXTURE_N), n: TEXTURE_N } } })
+    /** The region is re-read, not reused: a rotation during the fetch must win over the one
+     *  this call captured, or the map lands turned the wrong way (same reason `load()` calls `sample`). */
+    set({ texture: { status: 'ready', mosaic, rgba: null } })
+    get().resampleTexture()
   },
 
   resample: () => {

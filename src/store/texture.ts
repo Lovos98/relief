@@ -1,11 +1,8 @@
 import { regionTiles } from '../core/geo'
-import { textureZoom, type RgbaMosaic } from '../core/texture'
+import { PLAIN_TINT, textureZoom, type RgbaMosaic } from '../core/texture'
 import type { Region } from '../core/types'
 
 export const OSM_URL = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
-
-/** The plain top colour: a tile that never arrives is painted this, so a hole reads as unmapped, not as damage. */
-const TINT = '#d9d4c3'
 
 /** Same retry policy as tiles.ts; a tile that stays missing is painted the plain tint —
  *  the texture is display-only and never an error (design § Error handling). */
@@ -32,7 +29,7 @@ export async function loadMosaic(region: Region): Promise<RgbaMosaic> {
   const cols = r.x1 - r.x0 + 1, rows = r.y1 - r.y0 + 1
   const canvas = new OffscreenCanvas(cols * 256, rows * 256)
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = TINT
+  ctx.fillStyle = PLAIN_TINT
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   const jobs: Promise<void>[] = []
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {

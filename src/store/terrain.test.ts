@@ -121,11 +121,26 @@ describe('useTerrain.resampleTexture', () => {
     useSettings.setState({ region: { ...region, rotationDeg: 90 } })
     useTerrain.getState().resampleTexture(4)
     const b = useTerrain.getState().texture.rgba!
-    /** A quarter turn puts the seam across the rows: row 0 is one colour end to end, row 3 the other. */
-    expect(Array.from(b.data.subarray(0, 4))).toEqual(Array.from(b.data.subarray(12, 16)))
-    expect(Array.from(b.data.subarray(0, 4))).not.toEqual(Array.from(b.data.subarray(48, 52)))
+    /** A quarter turn puts the seam across the rows. Row 0 is red end to end, not merely uniform:
+     *  the colour pins the rotation sign, which "uniform" alone would let flip silently. */
+    expect(Array.from(b.data.subarray(0, 4))).toEqual([255, 0, 0, 255])
+    expect(Array.from(b.data.subarray(12, 16))).toEqual([255, 0, 0, 255])
+    expect(Array.from(b.data.subarray(48, 52))).toEqual([0, 0, 255, 255])
 
     expect(useTerrain.getState().texture.mosaic).toBe(mosaic)
+  })
+
+  it('[§5 UC7] resamples an arriving mosaic against the live region, not the one the load was started with', () => {
+    /** The tail of `loadTexture` after its generation check: the mosaic lands, then the region is
+     *  re-read. Rotating mid-fetch must win — capturing the argument would land the map at 0°. */
+    useTerrain.setState({ texture: { status: 'ready', mosaic: twoTiles(), rgba: null } })
+    useSettings.setState({ region: { ...region, rotationDeg: 90 } })
+    useTerrain.getState().resampleTexture(4)
+
+    const { rgba } = useTerrain.getState().texture
+    expect(Array.from(rgba!.data.subarray(0, 4))).toEqual([255, 0, 0, 255])
+    /** The 0° layout would put blue here; at 90° the whole first row is red. */
+    expect(Array.from(rgba!.data.subarray(12, 16))).toEqual([255, 0, 0, 255])
   })
 
   it('[§5 UC7] does nothing without a mosaic — a rotation before the first load is not an error', () => {
