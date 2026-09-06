@@ -85,3 +85,13 @@ describe('useTerrain.resample', () => {
     expect(readyTerrain().mosaic).toBe(mosaic)
   })
 })
+
+describe('useTerrain.setDragOffset', () => {
+  it('[§4.3] starts with no preview offset and holds the one it is given', () => {
+    expect(useTerrain.getState().dragOffsetMM).toBeNull()
+    useTerrain.getState().setDragOffset({ x: 3, z: -4 })
+    expect(useTerrain.getState().dragOffsetMM).toEqual({ x: 3, z: -4 })
+    useTerrain.getState().setDragOffset(null)
+    expect(useTerrain.getState().dragOffsetMM).toBeNull()
+  })
+})

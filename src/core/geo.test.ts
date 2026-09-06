@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseZoom, lonLatToTile, metersPerPixel, metersToLonLat, regionCorners, regionTiles, tileToLonLat } from './geo'
+import { chooseZoom, dragToCentre, lonLatToTile, metersPerPixel, metersToLonLat, regionCorners, regionTiles, tileToLonLat } from './geo'
 
 const LEUVEN = { lat: 50.883073, lon: 4.70106, sizeKm: 8, rotationDeg: 0 }
 
@@ -65,5 +65,23 @@ describe('web-mercator tile maths', () => {
     const [, , , sw0] = regionCorners(LEUVEN)
     expect(nw!.lat).toBeCloseTo(sw0!.lat, 9)
     expect(nw!.lon).toBeCloseTo(sw0!.lon, 9)
+  })
+})
+
+/** Degrees, so the precisions are ground distances: 9 decimals is well under a millimetre —
+ *  the axis the drag never touched — and 6 is ~0.1 m, inside the equirectangular approximation. */
+describe('[§5 UC4] dragToCentre', () => {
+  it('moves the centre against the drag, scaled by the print scale', () => {
+    const r = { lat: 50, lon: 4, sizeKm: 8, rotationDeg: 0 }
+    const c = dragToCentre(r, 297, 10, 0)                       // 10 mm east on the plane = 269.36 m of ground
+    expect(c.lat).toBeCloseTo(50, 9)
+    expect(c.lon).toBeCloseTo(4 - 269.3602 / (111320 * Math.cos((50 * Math.PI) / 180)), 6)
+    const s = dragToCentre(r, 297, 0, 10)                       // 10 mm south → centre moves north
+    expect(s.lat).toBeCloseTo(50 + 269.3602 / 111320, 6)
+  })
+  it('turns with the region', () => {
+    const c = dragToCentre({ lat: 50, lon: 4, sizeKm: 8, rotationDeg: 90 }, 297, 10, 0)
+    expect(c.lon).toBeCloseTo(4, 9)                              // a plane-east drag on a 90° region is a north–south move
+    expect(c.lat).not.toBeCloseTo(50, 4)
   })
 })

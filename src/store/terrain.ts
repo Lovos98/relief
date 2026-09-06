@@ -25,6 +25,9 @@ type TerrainStore = {
   /** A failed build is not a failed terrain: it is reported beside the still-usable `ready` state, never in place of it. */
   buildError: string | null
   exporting: ExportProgress | null
+  /** §5 UC4: how far the displayed relief is translated while a drag is in flight, in print millimetres. */
+  dragOffsetMM: { x: number; z: number } | null
+  setDragOffset: (o: { x: number; z: number } | null) => void
   load: (centre: Centre) => Promise<void>
   resample: () => void
   rebuild: () => void
@@ -65,6 +68,9 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
   building: false,
   buildError: null,
   exporting: null,
+  dragOffsetMM: null,
+
+  setDragOffset: (o) => set({ dragOffsetMM: o }),
 
   /** Fetches the tiles under the 45°-rotated square — the widest bounding box any rotation needs — so rotating later only resamples (§5 UC5). */
   load: async ({ lat, lon, sizeKm }) => {
@@ -92,7 +98,8 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
     if (failed === coords.length) { set({ terrain: { status: 'error', message: 'Could not reach the elevation service.' } }); return }
     const { mosaic, missing } = assembleMosaic(tiles, range, z)
     /** `missing` already counts the tiles that failed — they never reached the map — so adding `failed` would double-count them. */
-    set({ terrain: { status: 'ready', mosaic, ...sample(mosaic), tileCount: coords.length, bytes, missing, partial: missing > 0 } })
+    /** The new raster is drawn at the origin, so the preview offset has done its job (§4.3). */
+    set({ terrain: { status: 'ready', mosaic, ...sample(mosaic), tileCount: coords.length, bytes, missing, partial: missing > 0 }, dragOffsetMM: null })
   },
 
   resample: () => {

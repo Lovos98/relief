@@ -38,6 +38,15 @@ export function metersToLonLat(lat: number, lon: number, eastM: number, northM: 
   }
 }
 
+/** §5 UC4: the ground under the cursor followed the drag, so the centre moves the other way.
+ *  Plane X is east, Z is south, in mm; rotation as in resample.ts. */
+export function dragToCentre(region: Region, footprintMM: number, dxMM: number, dzMM: number): { lat: number; lon: number } {
+  const mPerMM = (region.sizeKm * 1000) / footprintMM
+  const east = -dxMM * mPerMM, north = dzMM * mPerMM
+  const th = rad(region.rotationDeg)
+  return metersToLonLat(region.lat, region.lon, east * Math.cos(th) - north * Math.sin(th), east * Math.sin(th) + north * Math.cos(th))
+}
+
 /** The four corners after rotation (counter-clockwise seen from above), NW, NE, SE, SW. */
 export function regionCorners(region: Region): { lon: number; lat: number }[] {
   const half = (region.sizeKm * 1000) / 2
