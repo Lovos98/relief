@@ -82,7 +82,8 @@ Task order: 0 → 1 → {2, 3-deps} → 3 → 4 → 5 → 6 → 7. Tasks 2 and 4
 5. §6 Toolbar: "**Toolbar** (floating, top-centre): texture toggle, export."
 6. §6 Region tab: delete "Until search and the mini-map land (plan 2b) the Region tab carries latitude and longitude steppers under *Centre*;" and keep "UC11's banners and their Retry button live in this tab, and the tab label carries a `!` while data is partial or failed."
 7. §11 item 2 → "Nominatim requires a valid identifying `User-Agent` or `Referer`. **Decided — Referer.** Browsers send it and the app cannot set a User-Agent; Photon is the swap if Nominatim objects."
-8. Revision history: "- v1.5 — 2026-09-06 — §4.1, §4.4, §5 UC9, §6, §11: search in the Region tab only, texture and search sources, interim sentences removed, Referer decided. Before plan 2b."
+8. §6 Viewport, after "Bottom-left overlay: centre coordinates, size, elevation range, in monospace.": add "Each corner of the relief carries a small monospace label with that corner's latitude and longitude (four decimals, no compass letters — under rotation the raster's north-west corner is not geographic north-west); display only."
+9. Revision history: "- v1.5 — 2026-09-06 — §4.1, §4.4, §5 UC9, §6, §11: search in the Region tab only, texture and search sources, corner labels, interim sentences removed, Referer decided. Before plan 2b."
 
 - [ ] **Step 2: Failing tests**
 
@@ -913,6 +914,80 @@ Note for 6d: the first drag test's `builds === 1` holds because the commit's loa
 ### Task 7: Handoff
 
 Controller writes `docs/superpowers/handoffs/<date>-plan2b-done.md`: what works, rulings, deferred minors, commits; spec stays v1.5.
+
+---
+
+### Task 8: Corner labels in 3D (owner decision 2026-09-06: always on, coordinates only)
+
+**Files:**
+- Create: `src/scene/CornerLabels.tsx`
+- Modify: `src/App.tsx` (mount inside `DragGroup`, after `TileCuts`)
+- Test: `e2e/navigate.spec.ts` (one more test) — or `e2e/labels.spec.ts` if navigate.spec is not yet on the branch
+
+**Interfaces:**
+- Consumes: `regionCorners(region)` (core/geo) — returns `[NW, NE, SE, SW]` of the *rotated* square; the mesh corner `(−f/2, −f/2)` is raster cell (0, 0) = `corners[0]`, then clockwise: `(+f/2, −f/2)` = `[1]`, `(+f/2, +f/2)` = `[2]`, `(−f/2, +f/2)` = `[3]` (same convention as `resample.ts`: row 0 north, column 0 west, before rotation). `footprintMM` from settings.
+- Produces: four `<div data-testid="corner-label">` elements with text `50.9190° N · 4.6443° E` (the overlay's format: `Math.abs(v).toFixed(4)` + hemisphere letter), rendered by drei's `Html` (Context7 2026-09-06: `Html` "ties HTML content to any object of your scene, projected to the object's whereabouts"; `center` adds a −50 %/−50 % transform; `pointerEvents` prop; `zIndexRange` default `[16777271, 0]`).
+
+- [ ] **Step 1: Failing E2E test** (append to `e2e/navigate.spec.ts`, or a new `e2e/labels.spec.ts` with the same imports):
+
+```ts
+test('[§6] the four corner labels carry the rotated corners’ coordinates', async ({ relief, page }) => {
+  const q = '?foot=100&tex=plain&rot=30'
+  await relief.open(q)
+  const s = parseSettings(q)                       // import { parseSettings } from '../src/store/url'
+  const corners = regionCorners(s.region)          // import { regionCorners } from '../src/core/geo'
+  const fmt = (p: { lat: number; lon: number }) =>
+    `${Math.abs(p.lat).toFixed(4)}° ${p.lat >= 0 ? 'N' : 'S'} · ${Math.abs(p.lon).toFixed(4)}° ${p.lon >= 0 ? 'E' : 'W'}`
+  const labels = page.getByTestId('corner-label')
+  await expect(labels).toHaveCount(4)
+  await expect(labels).toHaveText(corners.map(fmt))   // same order as regionCorners: NW, NE, SE, SW of the rotated square
+  const { builds } = await relief.probe()
+  await relief.tab('Region')
+  await relief.setStepper('rot', 45)
+  await expect(labels.first()).toHaveText(fmt(regionCorners({ ...s.region, rotationDeg: 45 })[0]!))
+  expect((await relief.probe()).builds).toBe(builds + 1)   // the rotation rebuilt once; labels themselves never post anything
+})
+```
+
+- [ ] **Step 2: Run** — fails: zero `corner-label` elements.
+
+- [ ] **Step 3: Implement** — `src/scene/CornerLabels.tsx` (Context7 `/pmndrs/drei` "Html" before writing):
+
+```tsx
+import { Html } from '@react-three/drei'
+import { regionCorners } from '../core/geo'
+import { useSettings } from '../store/settings'
+
+const fmt = (p: { lat: number; lon: number }) =>
+  `${Math.abs(p.lat).toFixed(4)}° ${p.lat >= 0 ? 'N' : 'S'} · ${Math.abs(p.lon).toFixed(4)}° ${p.lon >= 0 ? 'E' : 'W'}`
+
+/**
+ * §6: one label per relief corner with that corner's coordinates. Mesh corner (−f/2, −f/2) is raster (0, 0),
+ * which resample.ts samples at the rotated square's local north-west — regionCorners()[0]; the rest go clockwise.
+ * Coordinates only: under rotation the local corners are not the compass corners. Display only, no store writes.
+ */
+export function CornerLabels() {
+  const region = useSettings((s) => s.region)
+  const f = useSettings((s) => s.print.footprintMM)
+  const corners = regionCorners(region)
+  const at: [number, number][] = [[-f / 2, -f / 2], [f / 2, -f / 2], [f / 2, f / 2], [-f / 2, f / 2]]
+  return (
+    <>
+      {at.map(([x, z], k) => (
+        <Html key={k} position={[x, 0, z]} center pointerEvents="none" zIndexRange={[5, 0]}>
+          <div data-testid="corner-label" className="whitespace-nowrap rounded bg-canvas/80 px-1 font-mono text-[10px] text-dim">
+            {fmt(corners[k]!)}
+          </div>
+        </Html>
+      ))}
+    </>
+  )
+}
+```
+`src/App.tsx`: `<CornerLabels />` as the last child of `<DragGroup>` so the labels follow the drag preview. `zIndexRange={[5, 0]}` keeps the labels under the toolbar (`z-10`) and the overlay.
+
+- [ ] **Step 4: Verify** — spec green; in the browser the labels sit at the four base corners, follow orbit/zoom, update on rotation and on a 3D drag commit, and stay under the toolbar. `pnpm typecheck && pnpm lint && pnpm test`.
+- [ ] **Step 5: Commit** — `feat(scene): coordinate labels at the four relief corners`
 
 ## Self-review
 
