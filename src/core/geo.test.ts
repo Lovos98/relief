@@ -82,6 +82,6 @@ describe('[§5 UC4] dragToCentre', () => {
   it('turns with the region', () => {
     const c = dragToCentre({ lat: 50, lon: 4, sizeKm: 8, rotationDeg: 90 }, 297, 10, 0)
     expect(c.lon).toBeCloseTo(4, 9)                              // a plane-east drag on a 90° region is a north–south move
-    expect(c.lat).not.toBeCloseTo(50, 4)
+    expect(c.lat).toBeCloseTo(50 - 269.3602 / 111320, 6)         // …and it goes south: a mirrored rotation would move it north
   })
 })
