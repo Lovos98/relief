@@ -1,6 +1,6 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MapContainer, Polygon, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { regionCorners } from '../core/geo'
 import type { Region } from '../core/types'
@@ -11,24 +11,51 @@ const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">Op
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6
 const ring = (r: Region): [number, number][] => regionCorners(r).map((p) => [p.lat, p.lon])
 
+type Drag = {
+  fromLat: number; fromLng: number  // pointer at mousedown
+  origLat: number; origLon: number  // region centre at mousedown
+  lat: number; lon: number          // region centre now
+  moved: boolean                    // a bare click must write nothing
+}
+
 /** The rotated region as a draggable polygon (Ruling 5). The drag moves a local copy of the centre; the store is written on release (§5 UC3). */
 function RegionSquare() {
   const region = useSettings((s) => s.region)
   const set = useSettings((s) => s.set)
   const map = useMap()
-  const [drag, setDrag] = useState<{ fromLat: number; fromLng: number; lat: number; lon: number } | null>(null)
-  const finish = () => {
-    if (!drag) return
+  // The ref is what makes this correct — do not "optimise" it back into state. react-leaflet binds these
+  // handlers in a passive effect, so a mouseup arriving before React flushes reads the previous handler
+  // set; with the gesture in state that snapshot is still null, finish() early-returns, dragging stays
+  // disabled and the next button-less hover drags the region against a stale anchor.
+  const drag = useRef<Drag | null>(null)
+  const [centre, setCentre] = useState<{ lat: number; lon: number } | null>(null)
+  const finish = useCallback(() => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    setCentre(null)
     map.dragging.enable()
-    set({ region: { lat: round6(drag.lat), lon: round6(drag.lon) } })
-    setDrag(null)
-  }
+    if (d.moved) set({ region: { lat: round6(d.lat), lon: round6(d.lon) } })
+  }, [map, set])
+  // A release outside the map container must commit and disarm too.
+  useEffect(() => {
+    const el = document.documentElement
+    L.DomEvent.on(el, 'mouseup', finish)
+    return () => { L.DomEvent.off(el, 'mouseup', finish) }
+  }, [finish])
   useMapEvents({
-    mousemove(e) { if (drag) setDrag({ ...drag, lat: region.lat + (e.latlng.lat - drag.fromLat), lon: region.lon + (e.latlng.lng - drag.fromLng) }) },
+    mousemove(e) {
+      const d = drag.current
+      if (!d || e.originalEvent.buttons === 0) return
+      const lat = d.origLat + (e.latlng.lat - d.fromLat)
+      const lon = d.origLon + (e.latlng.lng - d.fromLng)
+      drag.current = { ...d, lat, lon, moved: d.moved || lat !== d.origLat || lon !== d.origLon }
+      setCentre({ lat, lon })
+    },
     mouseup: finish,
     mouseout: finish,
   })
-  const shown = drag ? { ...region, lat: drag.lat, lon: drag.lon } : region
+  const shown = centre ? { ...region, ...centre } : region
   return (
     <Polygon
       positions={ring(shown)}
@@ -37,7 +64,8 @@ function RegionSquare() {
         mousedown(e) {
           L.DomEvent.stopPropagation(e.originalEvent)
           map.dragging.disable()
-          setDrag({ fromLat: e.latlng.lat, fromLng: e.latlng.lng, lat: region.lat, lon: region.lon })
+          const { lat, lon } = useSettings.getState().region
+          drag.current = { fromLat: e.latlng.lat, fromLng: e.latlng.lng, origLat: lat, origLon: lon, lat, lon, moved: false }
         },
       }}
     />
