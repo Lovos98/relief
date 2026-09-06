@@ -7,9 +7,12 @@ import { assembleMosaic } from '../../src/core/mosaic'
 import { columns, prepare } from '../../src/core/relief'
 import { resampleRegion } from '../../src/core/resample'
 import { decodeTerrarium } from '../../src/core/terrain'
+import { textureZoom } from '../../src/core/texture'
 import { cropPrepared, tileSuffix, type TilePlan } from '../../src/core/tiling'
+import { parsePlaces, type Place } from '../../src/store/nominatim'
 import { parseSettings } from '../../src/store/url'
 import { FIXTURES } from './fixtures-dir'
+import { NOMINATIM_FIXTURES } from './tiles'
 
 export type Expected = {
   z: number
@@ -76,4 +79,31 @@ export function expectedFor(query = '', opts: { missing?: Set<string> } = {}): E
     z, tiles, hMin: Math.round(hMin), hMax: Math.round(hMax), plateauCount: prep.plateauCount, gridN: d.gridN, plan, name,
     filename: total === 1 ? entries[0]!.name : `${name}.zip`, entries,
   }
+}
+
+/**
+ * The OSM keys the texture pipeline asks for: `textureZoom`'s zoom over the same 45° box, y-major then x —
+ * the loop of `store/texture.ts`. A spec compares the router's `osmRequests` against this instead of a
+ * literal set, so a change to the zoom rule shows up as a mismatch and not as a stale pinned number.
+ */
+export function osmTiles(query = ''): string[] {
+  const { region } = parseSettings(query)
+  const z = textureZoom(region)
+  const r = regionTiles({ ...region, rotationDeg: 45 }, z)
+  const keys: string[] = []
+  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) keys.push(`${z}/${x}/${y}`)
+  return keys
+}
+
+/**
+ * The first row of a committed Nominatim response, read through the app's own `parsePlaces`.
+ * Throws on a missing or unusable fixture: a spec asserting against `undefined` would pass for
+ * the wrong reason, and the fixtures are never synthesised.
+ */
+export function placeFixture(slug: string): Place {
+  const file = path.join(NOMINATIM_FIXTURES, `${slug}.json`)
+  if (!existsSync(file)) throw new Error(`no Nominatim fixture '${slug}.json' in ${NOMINATIM_FIXTURES}`)
+  const first = parsePlaces(JSON.parse(readFileSync(file, 'utf8')))[0]
+  if (!first) throw new Error(`Nominatim fixture '${slug}.json' has no usable row`)
+  return first
 }

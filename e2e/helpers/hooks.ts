@@ -5,6 +5,7 @@ export type Probe = {
   builds: number
   exports: number
   buffers: { created: number; deleted: number }
+  textures: { uploads: number }
   breakNextBuild: boolean
 }
 
@@ -20,12 +21,19 @@ declare global {
  *  - `Worker.prototype.postMessage` counts `build` and `export` messages. With `breakNextBuild` set it hands
  *    the worker an empty raster once, so `quantise` throws inside the real worker (item 9).
  *  - WebGL `createBuffer`/`deleteBuffer` on the canvas context count GPU buffers, so disposal across
- *    rebuilds is a number, not a belief.
+ *    rebuilds is a number, not a belief. `texImage2D` on the same context counts texture uploads, so
+ *    "the map texture reached the GPU" is a number too.
  */
 export async function installProbe(page: Page): Promise<void> {
   // Playwright 1.63's addInitScript resolves to a Disposable; the contract here is Promise<void>.
   await page.addInitScript(() => {
-    const probe: Probe = { builds: 0, exports: 0, buffers: { created: 0, deleted: 0 }, breakNextBuild: false }
+    const probe: Probe = {
+      builds: 0,
+      exports: 0,
+      buffers: { created: 0, deleted: 0 },
+      textures: { uploads: 0 },
+      breakNextBuild: false,
+    }
     window.__relief = probe
 
     type Msg = { type?: string; raster?: unknown }
@@ -72,6 +80,13 @@ export async function installProbe(page: Page): Promise<void> {
           probe.buffers.deleted += 1
           del(b)
         }
+        // texImage2D is overloaded (9-arg pixel form and 6-arg source form); forward every argument
+        // untouched so both reach the driver exactly as three.js sent them.
+        const upload = ctx.texImage2D as (this: Ctx, ...args: unknown[]) => void
+        ctx.texImage2D = function (this: Ctx, ...args: unknown[]) {
+          probe.textures.uploads += 1
+          return Reflect.apply(upload, this, args)
+        } as unknown as typeof ctx.texImage2D
       }
       return ctx
     } as unknown as typeof HTMLCanvasElement.prototype.getContext
