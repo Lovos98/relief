@@ -48,7 +48,11 @@ export function ReliefTab() {
             neither — a fetch in flight (the tops are plain until it lands) and a mosaic that never arrived.
             Under `Plain` there is nothing to report: the store never fetches, so it sits `idle` by design. */}
         {view.texture === 'map' && textureStatus !== 'ready' && (
-          <Note>{textureStatus === 'loading' ? 'Loading map…' : 'Map texture unavailable.'}</Note>
+          /* Not `Note`: its `mt-2` would float the line between two bordered rows, where it reads as a
+             caption for the next control. Padding below instead, so it hangs off the Texture row. */
+          <p className="pb-2 text-[11px] leading-snug text-derived">
+            {textureStatus === 'loading' ? 'Loading map…' : 'Map texture unavailable.'}
+          </p>
         )}
         <Field label="Contour lines">
           <Toggle ariaLabel="contour lines" checked={view.contours} onChange={(contours) => set({ view: { contours } })} />
