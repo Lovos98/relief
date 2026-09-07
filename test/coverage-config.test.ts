@@ -46,7 +46,11 @@ describe('coverage config', () => {
   // A threshold over an empty coverage map reports 100% and passes: istanbul's percentage of a zero
   // denominator is 100. So a typo'd key, a renamed folder or a narrowed `include` does not fail the
   // build — it silently switches that gate off while the config still reads like a gate.
-  it('gates only on globs that match a real source file, so no threshold can pass on an empty set', () => {
+  // Scope: the config file's static export. A CLI `--coverage.include=…` overrides the resolved config
+  // and never reaches this guard. Left uncovered on purpose — reading the resolved config would couple
+  // this to vitest's undocumented chunk internals, and a guard that breaks on a patch bump gets deleted.
+  // Every persistent route to an override here is a tracked file change, which review catches.
+  it('as written in vite.config.ts, gates every glob it measures and measures every glob it gates', () => {
     // Both extractions above still find the config's globs, so neither assertion below is vacuous.
     expect(includeGlobs.length).toBeGreaterThan(0)
     expect(thresholdGlobs.length).toBeGreaterThan(0)
@@ -58,5 +62,11 @@ describe('coverage config', () => {
     // narrowing `include` while leaving a threshold key behind is what silently orphans a gate.
     const included = new Set(includeGlobs.flatMap(sourcesMatching))
     expect(thresholdGlobs.filter((glob) => !sourcesMatching(glob).some((f) => included.has(f)))).toEqual([])
+
+    // The reverse, and the likelier mistake: adding a glob to `include` buys coverage output and no
+    // gate. Exact string match, not intersection — these two lists are kept key-for-key, and an
+    // intersection would accept `include: ['src/**']` against one `src/core/**` key while everything
+    // else under src/ is measured and ungated. Measuring without gating needs saying out loud.
+    expect(includeGlobs.filter((glob) => !thresholdGlobs.includes(glob))).toEqual([])
   })
 })
