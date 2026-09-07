@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { isClosed, parseStl, signedVolume } from '../../test/stl-utils'
+import { expectOriginsAgree, isClosed, parseStl, signedVolume, volumeBelowBase } from '../../test/stl-utils'
 import { buildRelief } from '../core/relief'
 import type { Raster } from '../core/types'
 import { handle, transferables } from './handle'
@@ -48,13 +48,19 @@ describe('worker handle()', () => {
     expect(progress).toEqual([[1, 4], [2, 4], [3, 4], [4, 4]])
     const files = unzipSync(new Uint8Array(res.file))
     expect(Object.keys(files).sort()).toEqual(['leuven-ne.stl', 'leuven-nw.stl', 'leuven-se.stl', 'leuven-sw.stl'])
-    let sum = 0
+    let sum = 0, sumBelow = 0
     for (const name of Object.keys(files)) {
       const g = parseStl(asBuffer(files[name]!))
       expect(isClosed(g.positions, g.indices), name).toBe(true)
+      // Per tile, not just on the total: each tile carries its own bottom, and a sum can hide one
+      // tile too heavy against another too light.
+      expectOriginsAgree(g, name)
       sum += signedVolume(g.positions, g.indices)
+      sumBelow += volumeBelowBase(g.positions, g.indices)
     }
-    expect(sum).toBeCloseTo(buildRelief(r, params).volumeMM3, 3)
+    const whole = buildRelief(r, params).volumeMM3
+    expect(sum).toBeCloseTo(whole, 3)
+    expect(sumBelow).toBeCloseTo(whole, 3)
   })
   it('two builds in a row both return, in order', () => {
     const a = handle({ type: 'build', id: 1, raster, params })

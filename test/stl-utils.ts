@@ -38,17 +38,24 @@ export function volumeBelowBase(positions: Float32Array, indices: Uint32Array, d
 }
 
 /**
- * Asserts a mesh's volume against an expected value, from both origins.
+ * Asserts a mesh reads the same volume from both origins, to a relative 1e-6 — three orders above
+ * float32 round-off on a 1e8 mm³ sum, far below any real face being wrong. This is the half of the
+ * volume check that can see the bottom at all; `signedVolume` alone is blind to it.
  *
- * `precision` is `toBeCloseTo`'s decimal places, for the expected value only. The two origins must
- * agree to a relative 1e-6 — three orders above float32 round-off on a 1e8 mm³ sum, far below any
- * real face being wrong — so a missing, doubled or reverse-wound bottom fails here even though it
- * leaves `signedVolume` untouched.
+ * `label` names the mesh when several are asserted in a loop.
+ */
+export function expectOriginsAgree(g: { positions: Float32Array; indices: Uint32Array }, label?: string): void {
+  const v = signedVolume(g.positions, g.indices)
+  expect(Math.abs(volumeBelowBase(g.positions, g.indices) - v), label).toBeLessThanOrEqual(1e-6 * Math.abs(v))
+}
+
+/**
+ * Asserts a mesh's volume against an expected value, from both origins. `precision` is
+ * `toBeCloseTo`'s decimal places and applies to the expected value only.
  */
 export function expectVolume(g: { positions: Float32Array; indices: Uint32Array }, expectedMM3: number, precision = 6): void {
-  const v = signedVolume(g.positions, g.indices)
-  expect(v).toBeCloseTo(expectedMM3, precision)
-  expect(Math.abs(volumeBelowBase(g.positions, g.indices) - v)).toBeLessThanOrEqual(1e-6 * Math.abs(v))
+  expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expectedMM3, precision)
+  expectOriginsAgree(g)
 }
 
 /** Binary STL → unshared triangle soup, same layout buildRelief produces. */
