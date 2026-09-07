@@ -299,7 +299,7 @@ Sonnet and Haiku are not used. See §5 for the full roster.
 
 | tier | what runs | cost |
 | --- | --- | --- |
-| **commit** — `.githooks/pre-commit` | `pnpm typecheck`, then `vitest related --run` over the staged `.ts`/`.tsx` files plus one canary test file | ~3.5 s, of which ~2.4 s is `tsc` — which compiles the whole project whatever is staged. Zero only when the commit touches no `.ts`/`.tsx` at all |
+| **commit** — `.githooks/pre-commit` | `pnpm typecheck`, then `vitest related --run` over the staged TypeScript files (`.ts`, `.tsx`, `.mts`, `.cts`) plus one canary test file | ~3.5 s, of which ~2.4 s is `tsc` — which compiles the whole project whatever is staged. Zero only when the commit touches no TypeScript at all |
 | **push** | nothing | 0 s. There is no `pre-push` hook, on purpose |
 | **CI** — `.github/workflows/ci.yml` | typecheck, lint, `pnpm vitest run --coverage` (per-glob thresholds from `vite.config.ts`), Playwright on chromium **and** webkit | minutes, on someone else's machine |
 
@@ -314,24 +314,29 @@ fresh clone or a new worktree has no commit gate until someone runs that line.
 
 Two things to know about the commit tier:
 
-- **It cannot pass while having run no tests.** `vitest related` ignores the config's
-  `passWithNoTests: false` and exits 0 on an empty run, so the hook passes `--passWithNoTests=false`
-  explicitly *and* appends one existing test file as a canary. The canary covers the legitimate
-  empty case — a staged file that nothing tests — and the flag turns every *other* empty run into a
-  failure, which is the case where the arguments never reached vitest at all. Both halves are load
-  bearing; removing either restores a gate that reports success after running nothing.
+- **It cannot pass while having run no tests.** The check is on the *outcome*, not the invocation:
+  the hook reads vitest's JSON report and fails unless `numPassedTests` is non-zero. Three separate
+  holes made a green gate that executed nothing — files silently dropped after a `--`, an
+  unresolvable path skipped in silence, every selected test skipped — and all three were invocations
+  that looked fine with results that were empty, which is why the assertion is on the result.
+  `--passWithNoTests=false` stays as the cheap early signal, and a canary test file is appended so
+  the legitimate case, a staged file that nothing tests, still has something to execute. Two
+  reporters run on purpose: `default` puts vitest's own failure output on your screen, `json` is
+  what the check reads.
 - **`vitest related` resolves against the working tree, not the index.** A partially staged file is
   gated on what is on disk, not on what is being committed. Inherent to `related` and not worth
   engineering around, but it is the explanation for a surprising pass.
 - **A deletion counts as touching a file.** The early exit tests `--diff-filter=ACMRD`, so a commit
-  that only deletes `.ts` files still pays the typecheck — removing a module is the change most
+  that only deletes TypeScript files still pays the typecheck — removing a module is the change most
   likely to break `tsc` across every remaining importer. The vitest list stays `ACMR`: there is no
   deleted file left to relate tests to.
 - **Every path handed to vitest is checked to exist first.** `vitest related` ignores a path it
   cannot resolve, in silence, and the canary would then carry the run to a green exit having tested
   none of the staged files. The list is read with `core.quotePath=false` so a non-ASCII filename
   arrives literally instead of `"src/core/h\303\251llo.ts"`, and anything still missing from disk
-  fails the commit loudly.
+  fails the commit loudly. The list is also assigned to a variable rather than read through `<(…)`:
+  a `git` failure inside process substitution is invisible to `set -e` and would yield an empty list
+  — a hook that passes because it could not see anything.
 
 ### Two commit gates exist, and they overlap
 
@@ -389,12 +394,13 @@ threshold passes. A typo in a glob key, a folder rename, or a narrowed `coverage
 that gate with no warning anywhere in the output.
 
 `test/coverage-config.test.ts` exists solely to catch this: it imports `vite.config.ts` and fails
-when an `include` glob matches no non-test source file, or when a threshold glob matches nothing
-that `include` admits. It looks redundant against a green coverage run. It is not — do not delete it.
+when an `include` glob matches no non-test source file, when a threshold glob matches nothing that
+`include` admits, or when an `include` glob has no threshold key at all — code that is measured but
+ungated, which is what adding `src/scene/**` to `include` and nothing else would buy you. It looks redundant against a green coverage run. It is not — do not delete it.
 
 It guards **the config file's globs, not the effective config.** A command-line override —
 `pnpm vitest run --coverage --coverage.include='src/core/**'` — leaves the other two thresholds
-vacuous and the guard still reports a pass, because it reads the file's static export while vitest
-gates on the resolved config. Accepted, not overlooked: reading vitest's resolved config would
+measuring an empty set, and therefore reporting 100% and passing, while the guard still reports a
+pass because it reads the file's static export and vitest gates on the resolved config. Accepted, not overlooked: reading vitest's resolved config would
 couple the guard to undocumented internals, and every persistent route to an override in this repo
 is a tracked file change that gets reviewed.
