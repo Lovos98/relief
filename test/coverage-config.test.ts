@@ -48,9 +48,17 @@ const expand = (glob: string): string[] => [...matching(glob), ...matching(`${gl
  * - `test.include` is appended to `coverage.exclude` at runtime (`vitest/dist/chunks/coverage.*.js`,
  *   "Add hard-coded default coverage exclusions"), so vitest's own test globs decide this — not a
  *   hardcoded `*.test.ts`, which would disagree with the config the day someone renames to `*.spec.ts`.
+ * - `setupFiles` is appended to the same list, and a setup file may live under a gated glob.
  * - `coverage.exclude` subtracts *after* `include` admits, so it can empty a glob on its own.
+ *
+ * The config files vitest also appends are not read: they sit at the repo root, so no `src/**`-shaped
+ * glob can match one. That stops being true if a glob is ever rooted higher than `src/`.
  */
-const notCovered = new Set([...(config.test?.include ?? []), ...(coverage?.exclude ?? [])].flatMap(expand))
+const notCovered = new Set(
+  [...(config.test?.include ?? []), ...[config.test?.setupFiles ?? []].flat(), ...(coverage?.exclude ?? [])].flatMap(
+    expand,
+  ),
+)
 
 /**
  * Only files that can carry coverage — a glob matching nothing but these yields an empty coverage
@@ -68,9 +76,15 @@ function sourcesMatching(glob: string): string[] {
 }
 
 /**
- * `resolveGlobThresholds` coerces every non-number to `undefined`, and `checkThresholds` skips a glob
- * whose four metrics are all undefined — so `{}`, `{ lines: '100' }` and `{ lines: 0 }` gate nothing,
- * and `{ lines: 100 }` alone silently leaves the other three ungated.
+ * Two routes to a threshold that gates nothing, and they are NOT the same chain:
+ *
+ * - `resolveGlobThresholds` coerces every non-number to `undefined`, and `checkThresholds` skips a
+ *   glob whose four metrics are all undefined. That is `{}` and `{ lines: '100' }`.
+ * - `{ lines: 0 }` takes a different route: `0` IS a number, so the glob is not skipped at all — the
+ *   comparison `pct < 0` is simply never true. Same outcome, and the reason `> 0` is the check here
+ *   rather than "is a number".
+ *
+ * `{ lines: 100 }` alone is a third case: valid, gating, and silently leaving the other three open.
  *
  * Two forms are valid vitest and rejected here anyway, both deliberate: the `{ 100: true }` shorthand,
  * and a NEGATIVE threshold, which vitest reads as a max-uncovered count rather than a percentage
@@ -91,10 +105,14 @@ describe('coverage config', () => {
   // (`percent(0, 0) → 100` is a different path — it needs a file actually in the map.) Same outcome
   // either way, which is why the guard checks for an empty *file set* rather than for a percentage.
   //
-  // WHAT THIS GUARD DOES NOT COVER. It reads `coverage.enabled`, `include`, `exclude` and the
-  // threshold keys and values. It is not complete even within those — a bare `'core'` in `exclude`
-  // relies on picomatch's `contains: true`, which is not reproduced here (see `expand`). Outside them
-  // the boundary is not `coverage` at all:
+  // WHAT THIS GUARD CLAIMS, exactly: it fails when a glob in `include` or `thresholds` matches no
+  // source file on disk, and when `exclude` removes them by a pattern `globSync` also matches.
+  //
+  // That is deliberately smaller than "complete within the coverage fields it reads". `globSync` and
+  // picomatch-with-`{contains: true}` are different matchers, so that larger claim would have to hold
+  // for every glob a person might write — and a bare `'core'` in `exclude` already breaks it (see
+  // `expand`). The `['src/core']` hole was one instance; there is no basis for calling it the last.
+  // Beyond the matcher, the boundary is not `coverage` at all:
   //   - `test.include` is appended to `coverage.exclude` at runtime, so widening it to `src/**/*.ts`
   //     empties every map. Same file, one key over. Read here only to derive `notCovered`, never checked.
   //   - `coverage.provider` and `reporter` change what reaches the map at all.
@@ -104,8 +122,7 @@ describe('coverage config', () => {
   //     agreeing exactly with neither. Any claim of exhaustiveness would have to prove those three
   //     agree, and they do not.
   // Chasing those means coupling this file to vitest's undocumented internals, and a guard that
-  // breaks on a patch bump is a guard someone deletes. Stated rather than implied: this covers the
-  // routes reachable through the coverage fields it reads, which is smaller than "every config edit".
+  // breaks on a patch bump is a guard someone deletes.
   it('as written in vite.config.ts, gates every glob it measures and measures every glob it gates', () => {
     // Measured, not assumed: `enabled: false` disarms nothing on either invocation this repo uses.
     // `--coverage` (CI, ci.yml) overrides the key — coverage is still collected, 741/741, and the
