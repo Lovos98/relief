@@ -82,25 +82,35 @@ test('[§5 UC3] dragging the square on the mini-map moves the centre on release 
    *  `cos(lat)`, and Leaflet's Web Mercator x is linear in longitude — so at rot 0 the polygon's box spans one
    *  region width by one region height, and a drag of N px must move the centre N / span of one.
    *
-   *  The tolerance is the error term, not a round number. `boundingBox()` includes the polygon's 2 px stroke
-   *  (`weight: 2`) where the region does not, which understates `expected` by exactly `2 / spanPx`; computing that
-   *  instead of hand-waving a range means an integer-zoom snap in `fitBounds` (MiniMap.tsx:81) moves the allowance
-   *  with the polygon it shrinks. That error is one-sided — an inflated span can only understate — so the floor
-   *  sits just under 1. The extra 2 % covers `round6` on the committed centre, sub-pixel positioning, and on the
-   *  lat axis Mercator's stretch across the square (~0.25 % over 0.072°, since y is linear in the projection and
-   *  not in latitude); all three are orders of magnitude inside it. The spans come from the app's own
-   *  `metersToLonLat`, so a projection change moves the yardstick with the value it judges — drag.spec's
-   *  construction, one file over. Measured ratios are logged; see the `[navigate]` lines in the run output.
+   *  Most of the tolerance is a computed error term. `boundingBox()` includes the polygon's 2 px stroke
+   *  (`weight: 2`) where the region does not, so the true span is `spanPx − 2` and the ratio should land on
+   *  `spanPx / (spanPx − 2)`; computing it per run instead of hand-waving a range means an integer-zoom snap in
+   *  `fitBounds` (MiniMap.tsx:81) moves the allowance with the polygon it shrinks.
    *
-   *  The lat bound is worth less than the lon one — a shared-path scale bug moves both axes — but a sign left
-   *  beside a pinned sibling teaches the next author that the rule is optional. */
+   *  Measured 2026-09-07, both axes logged every run: the box is 85 × 84 px — square, as it must be, since
+   *  `geo.ts` divides longitude by `cos(lat)` and Mercator multiplies it back. The model predicts 1.0241 (lon)
+   *  and 1.0244 (lat). Longitude lands on 1.0248, within 0.07 %. **Latitude lands on 1.0128 — 1.13 % BELOW the
+   *  model, and that 1.13 % is unexplained.** It is ~0.11 px on a 10 px drag, which the 40 px axis would divide
+   *  by four into the noise; the two candidates named here are both far too small to be it — `round6` on the
+   *  committed centre is 0.006 %, and Mercator's stretch across the square is 0.155 % edge to edge, worth 0.01 %
+   *  over a 10 px drag.
+   *
+   *  So the 2 % pad is NOT spare headroom: on the lat axis it is the only thing covering that residual, and it
+   *  leaves 2.3 % to the floor. Do not tighten it — and do not assume, as an earlier version of this comment did,
+   *  that the error is one-sided because the stroke can only inflate the span. Something moves latitude the other
+   *  way. Explain the 1.13 % before touching either bound.
+   *
+   *  The spans come from the app's own `metersToLonLat`, so a projection change moves the yardstick with the value
+   *  it judges — drag.spec's construction, one file over. The lat bound is worth less than the lon one (a
+   *  shared-path scale bug moves both axes), but a sign left beside a pinned sibling teaches the next author that
+   *  the rule is optional. */
   const lat0 = Number(before.get('lat')), lon0 = Number(before.get('lon'))
   const sizeM = Number(after.get('size')) * 1000
   expect(sizeM, 'the URL carries the region size the spans are derived from').toBeGreaterThan(0)
   const bound = (axis: string, moved: number, dragPx: number, spanPx: number, spanDeg: number) => {
     const expected = (dragPx / spanPx) * spanDeg
     const slack = 2 / spanPx + 0.02
-    log(`${axis}: moved / expected`, moved / expected)
+    log(`${axis}: moved / expected`, `${moved / expected} (span ${spanPx} px, allowance ${1 + slack})`)
     expect(moved, `${axis}: ${dragPx} px of drag is ${dragPx} px worth of region, not a province`).toBeLessThan((1 + slack) * expected)
     expect(moved, `${axis}: and not a fraction of that either`).toBeGreaterThan(0.99 * expected)
   }
