@@ -45,8 +45,14 @@ describe('relief.worker shell', () => {
     expect(msg.id).toBe(7)
     const g = msg.geometry as { plateauCount: number; positions: Float32Array; indices: Uint32Array; uvs: Float32Array; contours: Float32Array }
     expect(g.plateauCount).toBe(4)
-    /** Zero-copy, not a clone: the four buffers the reply owns are handed over by identity. */
-    expect(transfer).toEqual([g.positions.buffer, g.indices.buffer, g.uvs.buffer, g.contours.buffer])
+    /** Zero-copy, not a clone: the four buffers the reply owns are handed over by identity.
+     *  Per element with `toBe` — `toEqual` compares ArrayBuffers by content, so same-byte copies
+     *  would pass it, and being the same object is what makes a transfer a transfer. */
+    expect(transfer).toHaveLength(4)
+    expect(transfer![0]).toBe(g.positions.buffer)
+    expect(transfer![1]).toBe(g.indices.buffer)
+    expect(transfer![2]).toBe(g.uvs.buffer)
+    expect(transfer![3]).toBe(g.contours.buffer)
   })
 
   it('[§5 UC9] streams progress keyed by the request id before the exported reply', async () => {
@@ -68,7 +74,8 @@ describe('relief.worker shell', () => {
     expect(posted[0]!.transfer).toBeUndefined()
     const last = posted[4]!
     expect(last.msg.filename).toBe('leuven.zip')
-    expect(last.transfer).toEqual([last.msg.file])
+    expect(last.transfer).toHaveLength(1)
+    expect(last.transfer![0]).toBe(last.msg.file)
   })
 
   /** Two requests in a row keep their own ids: a shell that captured the first would answer the

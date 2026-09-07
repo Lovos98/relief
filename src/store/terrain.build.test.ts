@@ -18,6 +18,9 @@ import { parseSettings } from './url'
  */
 class StubWorker {
   static current: StubWorker | null = null
+  /** Constructions during the current test. `current` cannot be nulled in `beforeEach` — the
+   *  client caches its worker for the whole file, so the constructor would never run again. */
+  static made = 0
   onmessage: ((e: { data: WorkerMessage }) => void) | null = null
   onerror: ((e: { message: string }) => void) | null = null
   onmessageerror: (() => void) | null = null
@@ -27,7 +30,7 @@ class StubWorker {
   /** Set to make the next post throw this value — the only way a rejection reaches `ask`'s caller
    *  as something other than an `Error`, since `failAll` always constructs one. */
   throwOnPost: unknown = null
-  constructor() { StubWorker.current = this }
+  constructor() { StubWorker.made += 1; StubWorker.current = this }
   postMessage(req: WorkerRequest) {
     if (this.throwOnPost !== null) { const thrown = this.throwOnPost; this.throwOnPost = null; throw thrown }
     this.sent.push(req); this.queued.push(req)
@@ -75,6 +78,7 @@ afterAll(() => vi.unstubAllGlobals())
 beforeEach(() => {
   /** smoothSigma 0 so the plateau count is the raster's own, not the blur's. */
   useSettings.setState({ ...parseSettings(''), relief: { ...DEFAULTS.relief, smoothSigma: 0 } })
+  StubWorker.made = 0
   StubWorker.current?.reset()
 })
 
@@ -135,7 +139,10 @@ describe('useTerrain.rebuild', () => {
   it('does nothing before there is a terrain to build from', () => {
     useTerrain.setState({ terrain: { status: 'idle' }, geometry: null, building: false })
     useTerrain.getState().rebuild()
-    expect(w().sent).toHaveLength(0)
+    /** Asserted without `w()`, which needs a worker to exist: run alone this test builds none, and
+     *  a test that only passes after an earlier one has warmed a static reads as a flake later. */
+    expect(StubWorker.made).toBe(0)
+    expect(StubWorker.current?.sent ?? []).toHaveLength(0)
     expect(useTerrain.getState().geometry).toBeNull()
     expect(useTerrain.getState().building).toBe(false)
   })
