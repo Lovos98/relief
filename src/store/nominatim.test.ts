@@ -85,9 +85,13 @@ describe('[§4.4] nominatim search', () => {
   })
 
   /** Nominatim's policy is at most one request per second and the gate is page-wide, so a second
-   *  search must not leave for the network until the second has passed. Exceeding it gets the
-   *  whole app blocked, which no UI state would reveal. */
-  it('[Ruling 2] holds a second search behind the one-second gate', async () => {
+   *  search must not leave for the network in the same breath as the first. Exceeding the policy
+   *  gets the whole app blocked, which no UI state would ever reveal.
+   *
+   *  Held-versus-sent, not the exact millisecond: the module-level gate captured the real
+   *  `Date.now` when it was created at import, so its clock is not the fake one and the boundary
+   *  would drift. The gap itself is pinned above, on `throttle`. */
+  it('[Ruling 2] holds a second search behind the gate instead of firing it at once', async () => {
     vi.useFakeTimers()
     const calls = stubFetch(() => new Response('[]', { status: 200 }))
     const first = search('a')
@@ -96,9 +100,9 @@ describe('[§4.4] nominatim search', () => {
     expect(calls).toHaveLength(1)
 
     const second = search('b')
-    await vi.advanceTimersByTimeAsync(999)
+    await vi.advanceTimersByTimeAsync(0)
     expect(calls).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1000)
     await second
     expect(calls).toHaveLength(2)
   })
