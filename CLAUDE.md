@@ -406,7 +406,8 @@ percentage — while a file that *is* in the map with a zero denominator takes t
 empty file set rather than for a percentage precisely because both routes end in the same place.
 
 `test/coverage-config.test.ts` exists to catch this. It reads every coverage field that can disarm a
-gate — `enabled`, `include`, `exclude`, and the threshold keys *and* values — and fails when an
+gate — `enabled`, `include`, `exclude`, and the threshold keys *and* values — and fails on an
+explicit `coverage.enabled: false`, which switches every gate off on its own, when an
 `include` glob matches no coverable source file, when a threshold glob matches nothing `include`
 admits, when an `include` glob has no threshold key at all (measured but ungated, which is what
 adding `src/scene/**` and nothing else would buy you), or when a threshold omits any of the four
@@ -414,7 +415,8 @@ metrics or gives one a non-number vitest coerces away.
 
 It states its own boundary, and that boundary is not `coverage`: `test.include` (appended to
 `coverage.exclude` at runtime, so widening it empties every map), `provider`/`reporter`, CLI
-overrides, and three picomatch call sites that genuinely disagree are all named in the file as known
+overrides, and three matchers that genuinely disagree — two picomatch call sites plus this file's
+own `globSync` — are all named in it as known
 and deliberately unchecked. Chasing them means coupling the guard to vitest internals, and a guard
 that breaks on a patch bump gets deleted. It looks redundant against a green coverage run. It is not — do not delete it.
 
