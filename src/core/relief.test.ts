@@ -31,6 +31,14 @@ describe('Sink', () => {
     expect(() => s.bottom(0, 1, 1, 2)).toThrowError('Sink: quad 2 exceeds the counted 1')
     expect(s.count).toBe(1)   // the rejected quad left nothing half-written
   })
+  /** The other half: an overcount cannot overflow, it leaves the tail of every buffer zeroed —
+   *  degenerate triangles at the origin. `finish` is the only way to the buffers, so an emitter
+   *  that counted wrong cannot reach them however it was written. */
+  it('refuses to hand out the buffers when fewer quads were emitted than counted', () => {
+    const s = new Sink(2)
+    s.bottom(0, 1, 0, 1)
+    expect(() => s.finish('columns')).toThrowError('columns: counted 2 quads, emitted 1')
+  })
 })
 
 describe('buildRelief (columns)', () => {

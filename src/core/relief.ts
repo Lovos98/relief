@@ -18,16 +18,18 @@ export function prepare(input: Raster, p: ReliefParams): Prepared {
 }
 
 /**
- * Preallocated geometry sink. `columns` counts its quads first and fills second; a typed array
- * ignores out-of-range writes instead of growing, so the sink checks the count both ways — an
- * undercount would silently drop faces, an overcount would leave zeroed vertices. Every quad gets
- * four fresh vertices (flat shading, unshared edges for the closedness check). Each emitter writes
- * its vertices in the CCW order for its outward normal; nothing is flipped at run time.
+ * Preallocated geometry sink. An emitter counts its quads first and fills second; a typed array
+ * ignores out-of-range writes instead of growing, so the sink checks the count both ways itself:
+ * `push` rejects the quad past the counted total (an undercount would silently drop faces), and
+ * `finish` — the only way to the buffers — rejects a total that was never filled (an overcount
+ * would leave zeroed vertices, degenerate triangles at the origin). Every quad gets four fresh
+ * vertices (flat shading, unshared edges for the closedness check). Each emitter writes its
+ * vertices in the CCW order for its outward normal; nothing is flipped at run time.
  */
 export class Sink {
-  readonly pos: Float32Array
-  readonly uv: Float32Array
-  readonly idx: Uint32Array
+  private readonly pos: Float32Array
+  private readonly uv: Float32Array
+  private readonly idx: Uint32Array
   private v = 0
   constructor(readonly quads: number) {
     this.pos = new Float32Array(quads * 12)
@@ -35,6 +37,11 @@ export class Sink {
     this.idx = new Uint32Array(quads * 6)
   }
   get count() { return this.v / 4 }
+  /** The only way out: an emitter whose count and fill disagree cannot reach the buffers. `label` names it in the error. */
+  finish(label: string): { positions: Float32Array; indices: Uint32Array; uvs: Float32Array } {
+    if (this.count !== this.quads) throw new Error(`${label}: counted ${this.quads} quads, emitted ${this.count}`)
+    return { positions: this.pos, indices: this.idx, uvs: this.uv }
+  }
   private push(
     ax: number, ay: number, az: number, bx: number, by: number, bz: number,
     cx: number, cy: number, cz: number, dx: number, dy: number, dz: number,
@@ -140,9 +147,8 @@ export function columns(prep: Prepared, p: ReliefParams): ColumnGeometry {
       if (i === 0) wallZ(0, x0, x1, 0, L, -1)
     }
   }
-  if (s.count !== quads) throw new Error(`columns: counted ${quads} quads, emitted ${s.count}`)
 
-  return { positions: s.pos, indices: s.idx, uvs: s.uv, topIndexCount, plateauCount, hMin, hMax, volumeMM3 }
+  return { ...s.finish('columns'), topIndexCount, plateauCount, hMin, hMax, volumeMM3 }
 }
 
 export function buildRelief(input: Raster, p: ReliefParams): ReliefGeometry {
