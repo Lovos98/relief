@@ -12,7 +12,7 @@ import { vi } from 'vitest'
 
 /** Raw-RGBA stand-in for a PNG: uint32 width, uint32 height, then `w * h` RGBA bytes.
  *  Real bytes in a real `Blob`, so `blob.size` — what `fetchTile` reports as `bytes` — is exact. */
-export function fakePng(width: number, height: number, pixel: (x: number, y: number) => readonly [number, number, number, number]): Uint8Array {
+export function fakePng(width: number, height: number, pixel: (x: number, y: number) => readonly [number, number, number, number]): ArrayBuffer {
   const buf = new Uint8Array(8 + width * height * 4)
   const view = new DataView(buf.buffer)
   view.setUint32(0, width)
@@ -24,7 +24,7 @@ export function fakePng(width: number, height: number, pixel: (x: number, y: num
       buf[o] = r; buf[o + 1] = g; buf[o + 2] = b; buf[o + 3] = a
     }
   }
-  return buf
+  return buf.buffer
 }
 
 /** The size `fakePng` produces, which is what `blob.size` reports. */

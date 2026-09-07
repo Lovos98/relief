@@ -19,8 +19,8 @@ const Z = 13, X0 = 4095, Y0 = 4095, N = 4
 const BYTES = fakePngBytes(256, 256) // 8 + 256*256*4 = 262152
 
 /** Terrarium is `h = R*256 + G + B/256 − 32768`, so `R = 128, B = 0` leaves the height in G. */
-const pngCache = new Map<number, Uint8Array>()
-function heightPng(h: number): Uint8Array {
+const pngCache = new Map<number, ArrayBuffer>()
+function heightPng(h: number): ArrayBuffer {
   const hit = pngCache.get(h)
   if (hit) return hit
   const made = fakePng(256, 256, () => [128, h, 0, 255])

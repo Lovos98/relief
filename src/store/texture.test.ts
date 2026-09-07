@@ -14,7 +14,7 @@ const TINT = [217, 212, 195, 255]
 /** One flat colour per tile, so a texel's colour names the tile it came from and the stitch
  *  offsets are what the assertions are reading. */
 const colourOf = (x: number, y: number) => [(x - X0) * 10, (y - Y0) * 10, 7, 255] as const
-const PNG = new Map<string, Uint8Array>()
+const PNG = new Map<string, ArrayBuffer>()
 for (let y = Y0; y < Y0 + ROWS; y++) {
   for (let x = X0; x < X0 + COLS; x++) PNG.set(`${x}/${y}`, fakePng(256, 256, () => colourOf(x, y)))
 }

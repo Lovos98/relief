@@ -23,8 +23,14 @@ class StubWorker {
   onmessageerror: (() => void) | null = null
   readonly sent: WorkerRequest[] = []
   private readonly queued: WorkerRequest[] = []
+  /** Set to make the next post throw this value — the only way a rejection reaches `ask`'s caller
+   *  as something other than an `Error`, since `failAll` always constructs one. */
+  throwOnPost: unknown = null
   constructor() { StubWorker.current = this }
-  postMessage(req: WorkerRequest) { this.sent.push(req); this.queued.push(req) }
+  postMessage(req: WorkerRequest) {
+    if (this.throwOnPost !== null) { const thrown = this.throwOnPost; this.throwOnPost = null; throw thrown }
+    this.sent.push(req); this.queued.push(req)
+  }
 
   /** Runs the real `handle()` for the oldest pending request, progress messages and all. */
   flush(): WorkerResponse {
@@ -38,7 +44,7 @@ class StubWorker {
   fail(message: string) { this.queued.length = 0; this.onerror!({ message }) }
   /** One worker serves the whole file — `worker-client` caches it — so each test starts from an
    *  empty log and empty queue and its request counts are its own. */
-  reset() { this.sent.length = 0; this.queued.length = 0 }
+  reset() { this.sent.length = 0; this.queued.length = 0; this.throwOnPost = null }
 }
 
 /** The reply travels through a promise, so the store has not moved yet when `flush()` returns. */
@@ -153,6 +159,34 @@ describe('useTerrain.rebuild', () => {
     await settle()
     expect(useTerrain.getState().geometry?.plateauCount).toBe(16)
     expect(useTerrain.getState().buildError).toBeNull()
+  })
+
+  /** `finally` is the only place `building` goes false, and that is the reason: a reply of the
+   *  wrong type is dropped, and dropping it must not leave the canvas dimmed for good. */
+  it('does not leave the build button stuck on a reply that is not a build', async () => {
+    readyWith(ramp())
+    useTerrain.getState().rebuild()
+    const id = w().sent.at(-1)!.id
+    w().deliver({ type: 'exported', id, file: new ArrayBuffer(8), filename: 'wrong.stl' })
+    await settle()
+
+    expect(useTerrain.getState().building).toBe(false)
+    expect(useTerrain.getState().geometry).toBeNull()
+    expect(useTerrain.getState().buildError).toBeNull()
+  })
+
+  /** The panel prints `buildError` verbatim. A rejection that is not an `Error` has no `.message`,
+   *  and reading one off it would put "undefined" under the canvas instead of the reason. */
+  it('reports a non-Error failure as its own text and still clears building', async () => {
+    readyWith(ramp())
+    w().throwOnPost = 'worker refused the request'
+    useTerrain.getState().rebuild()
+    await settle()
+
+    expect(useTerrain.getState().buildError).toBe('worker refused the request')
+    expect(useTerrain.getState().building).toBe(false)
+    const t = useTerrain.getState().terrain
+    expect(t.status).toBe('ready')
   })
 
   /** Builds queue in the worker's FIFO, so `building` has to follow the last one home — not the

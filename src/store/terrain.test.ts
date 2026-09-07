@@ -71,6 +71,12 @@ describe('useTerrain.resample', () => {
     expect(Math.abs(d[NW]! - d[SW]!)).toBeLessThan(0.01)
   })
 
+  it('[§3.6] does nothing before the first load — a step change with no terrain is not an error', () => {
+    useTerrain.setState({ terrain: { status: 'idle' } })
+    useTerrain.getState().resample()
+    expect(useTerrain.getState().terrain).toEqual({ status: 'idle' })
+  })
+
   it('[§5 UC5] turns the gradient a quarter turn at 90° and keeps the same mosaic — rotation never refetches', () => {
     const mosaic = readyTerrain().mosaic
     useTerrain.getState().resample()
@@ -175,8 +181,8 @@ describe('useTerrain.setDragOffset', () => {
  *  x 2046–2049, y 2046–2049 — so the mosaic is 1024 × 1024. */
 const OSM_REGION = { lat: 0, lon: 0, sizeKm: 25, rotationDeg: 0 }
 
-const osmPngCache = new Map<string, Uint8Array>()
-function osmPng(rgb: readonly [number, number, number]): Uint8Array {
+const osmPngCache = new Map<string, ArrayBuffer>()
+function osmPng(rgb: readonly [number, number, number]): ArrayBuffer {
   const key = rgb.join(',')
   const hit = osmPngCache.get(key)
   if (hit) return hit
@@ -228,6 +234,26 @@ describe('useTerrain.loadTexture that lands', () => {
     await older
     expect(Array.from(useTerrain.getState().texture.rgba!.data.subarray(0, 4))).toEqual([0, 128, 0, 255])
     /** Compared as a boolean on purpose: a failing `toBe` on a mosaic pretty-prints four megabytes. */
+    expect(useTerrain.getState().texture.mosaic === landed).toBe(true)
+  })
+
+  /** The failure branch needs the same guard as the success branch: an older load that fails after
+   *  a newer one has landed would otherwise reset a perfectly good map to `idle`, and the tops go
+   *  plain for no reason the user can see. */
+  it('[§5 UC7] does not let a stale texture load fail the map that already landed', async () => {
+    const gates: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => gates.push(resolve)))
+
+    const older = useTerrain.getState().loadTexture(OSM_REGION)
+    const newer = useTerrain.getState().loadTexture(OSM_REGION)
+    for (let i = 16; i < 32; i++) gates[i]!(new Response(osmPng([0, 128, 0]), { status: 200 }))
+    await newer
+    const landed = useTerrain.getState().texture.mosaic
+
+    /** Every tile of the older load 404s, so its `loadMosaic` throws. */
+    for (let i = 0; i < 16; i++) gates[i]!(new Response('', { status: 404 }))
+    await older
+    expect(useTerrain.getState().texture.status).toBe('ready')
     expect(useTerrain.getState().texture.mosaic === landed).toBe(true)
   })
 })
