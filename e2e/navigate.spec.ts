@@ -2,6 +2,8 @@ import { metersToLonLat } from '../src/core/geo'
 import { expect, test } from './helpers/app'
 import { expectedFor, placeFixture } from './helpers/expected'
 
+const log = (what: string, value: unknown) => console.log(`[navigate] ${what}`, value)
+
 // Texture off: this spec is about where the region goes, not what it looks like.
 const Q = '?foot=100&tex=plain'
 
@@ -64,6 +66,8 @@ test('[§5 UC3] dragging the square on the mini-map moves the centre on release 
   expect(relief.tiles.requests.length, 'no load during the drag').toBe(requests)
   await page.mouse.up()
 
+  // Not for the poll below, which a null `before` would fail at the direction assertion anyway: `Number(null)`
+  // is 0, which would silently put `widthDeg` and `dLon` on the equator instead of failing.
   expect(before.get('lat'), 'the URL carries the centre').not.toBeNull()
   expect(before.get('lon'), 'the URL carries the centre').not.toBeNull()
   await expect.poll(() => new URL(page.url()).searchParams.get('lon')).not.toBe(before.get('lon'))
@@ -74,17 +78,34 @@ test('[§5 UC3] dragging the square on the mini-map moves the centre on release 
   /** Direction alone is green for ANY magnitude — a scale bug in the drag moves the centre the right way and
    *  passes every other assertion here. Unlike the 3D camera, which drag.spec has to bound loosely because
    *  pixels-to-millimetres is the camera's zoom, the mini-map's magnitude is derivable: `RegionSquare` moves the
-   *  centre by the pointer's own lat/lng delta, and at rot 0 the polygon's bounding box spans exactly one region
-   *  width — so a 40 px drag must move the centre 40 / box.width of one. The ±20 % window absorbs the 2 px
-   *  stroke the bounding box includes and the region does not (`weight: 2` in MiniMap.tsx, ~1.7 % here); it is
-   *  not a licence for a scale factor. `widthDeg` comes from the app's own `metersToLonLat`, so a projection
-   *  change moves the yardstick with the value it judges — drag.spec's construction, one file over. */
-  const lon0 = Number(before.get('lon'))
-  const widthDeg = Math.abs(metersToLonLat(Number(before.get('lat')), lon0, Number(after.get('size')) * 1000, 0).lon - lon0)
-  const expected = (40 / box.width) * widthDeg
-  const dLon = Math.abs(Number(after.get('lon')) - lon0)
-  expect(dLon, 'a 40 px drag moves 40 px worth of region, not a province').toBeLessThan(1.2 * expected)
-  expect(dLon, 'and not a fraction of that either').toBeGreaterThan(0.8 * expected)
+   *  centre by the pointer's own lat/lng delta (MiniMap.tsx), `regionCorners` offsets ±half a span through one
+   *  `cos(lat)`, and Leaflet's Web Mercator x is linear in longitude — so at rot 0 the polygon's box spans one
+   *  region width by one region height, and a drag of N px must move the centre N / span of one.
+   *
+   *  The tolerance is the error term, not a round number. `boundingBox()` includes the polygon's 2 px stroke
+   *  (`weight: 2`) where the region does not, which understates `expected` by exactly `2 / spanPx`; computing that
+   *  instead of hand-waving a range means an integer-zoom snap in `fitBounds` (MiniMap.tsx:81) moves the allowance
+   *  with the polygon it shrinks. That error is one-sided — an inflated span can only understate — so the floor
+   *  sits just under 1. The extra 2 % covers `round6` on the committed centre, sub-pixel positioning, and on the
+   *  lat axis Mercator's stretch across the square (~0.25 % over 0.072°, since y is linear in the projection and
+   *  not in latitude); all three are orders of magnitude inside it. The spans come from the app's own
+   *  `metersToLonLat`, so a projection change moves the yardstick with the value it judges — drag.spec's
+   *  construction, one file over. Measured ratios are logged; see the `[navigate]` lines in the run output.
+   *
+   *  The lat bound is worth less than the lon one — a shared-path scale bug moves both axes — but a sign left
+   *  beside a pinned sibling teaches the next author that the rule is optional. */
+  const lat0 = Number(before.get('lat')), lon0 = Number(before.get('lon'))
+  const sizeM = Number(after.get('size')) * 1000
+  expect(sizeM, 'the URL carries the region size the spans are derived from').toBeGreaterThan(0)
+  const bound = (axis: string, moved: number, dragPx: number, spanPx: number, spanDeg: number) => {
+    const expected = (dragPx / spanPx) * spanDeg
+    const slack = 2 / spanPx + 0.02
+    log(`${axis}: moved / expected`, moved / expected)
+    expect(moved, `${axis}: ${dragPx} px of drag is ${dragPx} px worth of region, not a province`).toBeLessThan((1 + slack) * expected)
+    expect(moved, `${axis}: and not a fraction of that either`).toBeGreaterThan(0.99 * expected)
+  }
+  bound('lon', Math.abs(Number(after.get('lon')) - lon0), 40, box.width, Math.abs(metersToLonLat(lat0, lon0, sizeM, 0).lon - lon0))
+  bound('lat', Math.abs(Number(after.get('lat')) - lat0), 10, box.height, Math.abs(metersToLonLat(lat0, lon0, 0, sizeM).lat - lat0))
   // The released centre decides the box, so the tile count comes from the oracle over that centre — a
   // literal 9 would be a guess about where the shifted box falls between tiles.
   const e = expectedFor(`${Q}&lat=${after.get('lat')}&lon=${after.get('lon')}`)

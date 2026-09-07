@@ -53,6 +53,12 @@ test('[§7.1] sigma smooths before quantising: one rebuild per change, a new pla
    *  Regenerate by calling `expectedFor` on the same two queries. */
   expect([sharp.hMin, sharp.hMax, sharp.plateauCount], 'fixture at σ 1.5').toEqual([11, 100, 13])
   expect([blurred.hMin, blurred.hMax, blurred.plateauCount], 'fixture at σ 5').toEqual([11, 100, 12])
+  /** σ 0 is its own oracle run, not `sharp` reused: that the toggle-off state reads the same 13 as the σ 1.5
+   *  default is a fact about this fixture, not a property of the state, and borrowing the number would blame the
+   *  app the day a core change parts them. It buys no discrimination — `toBeDisabled()` and the URL are still the
+   *  only things separating "applied σ = 0" from "changed nothing" — only honest provenance. */
+  const off = expectedFor(`${q}&smooth=0`)
+  expect([off.hMin, off.hMax, off.plateauCount], 'fixture at σ 0').toEqual([11, 100, 13])
   const requests = relief.tiles.requests.length
   const { builds } = await relief.probe()
 
@@ -60,17 +66,19 @@ test('[§7.1] sigma smooths before quantising: one rebuild per change, a new pla
   const sigma = page.locator('#sigma')
   await expect(sigma).toHaveValue('1.5')
   await relief.setStepper('sigma', 5)
-  // The range is the raster's, read before the blur (store/terrain.ts), so only the plateau count moves.
+  // Both sides measure the range on the resampled raster *before* the blur — `sample()` in store/terrain.ts,
+  // its own loop in expected.ts — so the range is a nothing-else-moved anchor, not evidence the blur ran. The
+  // plateau count is what carries that.
   await expect(relief.overlay).toContainText(`${sharp.hMin} – ${sharp.hMax} m · ${blurred.plateauCount} plateaus`)
   // Derived height: base 3 mm + (12 − 1) plate steps × 5 mm.
-  await expect(relief.panel.getByText(`${blurred.plateauCount} · 58.0 mm high`)).toBeVisible()
+  await expect(relief.panel.getByText(new RegExp(`^${blurred.plateauCount} · 58\\.0 mm high$`))).toBeVisible()
   await expect.poll(() => new URL(page.url()).searchParams.get('smooth'), { timeout: 2_000 }).toBe('5')
   expect((await relief.probe()).builds).toBe(builds + 1)
 
   // Off is σ = 0, not a separate flag: the raster is quantised raw, so the unsmoothed count comes back.
   await page.getByRole('switch', { name: 'smoothing' }).click()
-  await expect(relief.overlay).toContainText(`· ${sharp.plateauCount} plateaus`)
-  await expect(relief.panel.getByText(`${sharp.plateauCount} · 63.0 mm high`)).toBeVisible()
+  await expect(relief.overlay).toContainText(`· ${off.plateauCount} plateaus`)
+  await expect(relief.panel.getByText(new RegExp(`^${off.plateauCount} · 63\\.0 mm high$`))).toBeVisible()
   await expect(sigma).toBeDisabled()
   await expect.poll(() => new URL(page.url()).searchParams.get('smooth'), { timeout: 2_000 }).toBe('0')
   expect((await relief.probe()).builds).toBe(builds + 2)
