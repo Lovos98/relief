@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import type { PrintSettings, ReliefSettings, Settings, ViewSettings } from '../core/settings'
+import { clamp, LIMITS, type PrintSettings, type ReliefSettings, type Settings, type ViewSettings } from '../core/settings'
 import type { Region } from '../core/types'
 import { parseSettings, serializeSettings } from './url'
 
@@ -16,9 +16,20 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   ...parseSettings(typeof window === 'undefined' ? '' : window.location.search),
   set: (patch) => {
     /** An untouched slice keeps its identity: `App` refetches on `region` and resamples on `print`, so a fresh object would redo that work on every step change (§5 UC6). */
+    /** The centre is clamped here because this is the one place all three writers route through: the mini-map
+     *  drag (`MiniMap.tsx`) and the 3D drag (`DragRegion.tsx`) both add a delta with no bound of its own, and
+     *  the steppers that used to be the only clamped path are gone. Off the ends of `LIMITS` every Terrarium
+     *  tile 404s and the app is stuck on a region Retry cannot fix. The bounds must stay the ones `parseSettings`
+     *  uses (`url.ts`): a value this store keeps but the parser would clamp breaks the §3.4 URL round-trip. */
     set((s) => ({
       ...s,
-      region: patch.region ? { ...s.region, ...patch.region } : s.region,
+      region: patch.region
+        ? {
+            ...s.region, ...patch.region,
+            ...(patch.region.lat !== undefined && { lat: clamp(patch.region.lat, LIMITS.lat) }),
+            ...(patch.region.lon !== undefined && { lon: clamp(patch.region.lon, LIMITS.lon) }),
+          }
+        : s.region,
       relief: patch.relief ? { ...s.relief, ...patch.relief } : s.relief,
       print: patch.print ? { ...s.print, ...patch.print } : s.print,
       view: patch.view ? { ...s.view, ...patch.view } : s.view,

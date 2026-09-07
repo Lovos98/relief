@@ -86,7 +86,9 @@ export function MiniMap() {
   const { lat, lon } = useSettings((s) => s.region)
   return (
     <div data-testid="minimap" className="my-2 h-48 w-full overflow-hidden rounded-md border border-line">
-      <MapContainer center={[lat, lon]} zoom={11} zoomControl={false} attributionControl className="h-full w-full">
+      {/* `minZoom`: at world zoom a 40 px drag of the polygon is tens of degrees, which is not a proportionate
+          gesture for a square that is kilometres wide. z3 still shows a whole continent. */}
+      <MapContainer center={[lat, lon]} zoom={11} minZoom={3} zoomControl={false} attributionControl className="h-full w-full">
         <TileLayer url={OSM} attribution={ATTRIBUTION} />
         <RegionSquare />
         <FollowRegion />
