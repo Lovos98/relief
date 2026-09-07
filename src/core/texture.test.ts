@@ -36,4 +36,10 @@ describe('[Ruling 7] resampleRgba', () => {
     expect(z).toBe(13)
     expect(textureZoom({ lat: 50.883073, lon: 4.70106, sizeKm: 25, rotationDeg: 0 })).toBe(11)
   })
+
+  /** No zoom can need ≤ 0 tiles — a box is at least 1×1 — so the loop runs out at z = 1 and the
+   *  caller gets zoom 0, the whole world in one tile, rather than an undefined. */
+  it('[Ruling 7] returns zoom 0 when no zoom fits the tile budget', () => {
+    expect(textureZoom({ lat: 50.883073, lon: 4.70106, sizeKm: 8, rotationDeg: 0 }, 0)).toBe(0)
+  })
 })

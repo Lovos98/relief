@@ -35,6 +35,21 @@ describe('toStl', () => {
     }
     expect([...lengths]).toEqual(['1.00000'])
   })
+  it('writes a zero normal, never NaN, for a degenerate triangle', () => {
+    // Two zero-area triangles: three collinear vertices, then three coincident ones. Both have a
+    // (0,0,0) cross product, and dividing by its length would write NaN into the normal — a slicer
+    // reads that as a corrupt facet. The `|| 1` makes it 0/1 instead.
+    const positions = new Float32Array([0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3])
+    const indices = new Uint32Array([0, 1, 2, 3, 4, 5])
+    const view = new DataView(toStl({ positions, indices }))
+    expect(view.getUint32(80, true)).toBe(2)
+    for (const t of [0, 1]) {
+      const o = 84 + t * 50
+      const n = [view.getFloat32(o, true), view.getFloat32(o + 4, true), view.getFloat32(o + 8, true)]
+      expect(n.every(Number.isFinite)).toBe(true)
+      expect(n).toEqual([0, 0, 0])
+    }
+  })
   it('truncates the header to 80 bytes, not 80 code units', () => {
     const wide = toStl(g, 'é'.repeat(50))   // 100 bytes encoded; slicing code units would overrun the header
     expect(wide.byteLength).toBe(84 + (g.indices.length / 3) * 50)

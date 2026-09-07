@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { expectVolume, isClosed, triangleCount } from '../../test/stl-utils'
-import { buildRelief, columns, prepare, quantise } from './relief'
-import type { Raster, ReliefParams } from './types'
+import { buildRelief, columns, prepare, quantise, Sink } from './relief'
+import type { Prepared, Raster, ReliefParams } from './types'
 
 const raster = (w: number, h: number, f: (x: number, y: number) => number): Raster => {
   const data = new Float32Array(w * h)
@@ -18,6 +18,18 @@ describe('quantise', () => {
   })
   it('rejects an empty raster', () => {
     expect(() => quantise(raster(0, 0, () => 0), 10)).toThrow(/empty raster/i)
+  })
+})
+
+describe('Sink', () => {
+  /** A typed array ignores an out-of-range write, so an undercounted quad would vanish silently
+   *  instead of failing: the mesh would come back short a face with no error anywhere. */
+  it('rejects the quad past the counted total instead of dropping it', () => {
+    const s = new Sink(1)
+    s.bottom(0, 1, 0, 1)
+    expect(s.count).toBe(1)
+    expect(() => s.bottom(0, 1, 1, 2)).toThrowError('Sink: quad 2 exceeds the counted 1')
+    expect(s.count).toBe(1)   // the rejected quad left nothing half-written
   })
 })
 
@@ -61,6 +73,18 @@ describe('buildRelief (columns)', () => {
     // the east half alone, quantised on its own, would start at plateau 0; from the shared Prepared it keeps 2 and 3
     const east: typeof prep = { ...prep, raster: { data: r.data.slice(2), width: 2, height: 1 }, plateaus: prep.plateaus.slice(2) }
     expect(columns(east, P).volumeMM3).toBeCloseTo((P.baseMM + 2 * P.plateMM) + (P.baseMM + 3 * P.plateMM), 6)
+  })
+  /**
+   * The count pass and the fill pass read `plateaus` independently, so a hand-assembled Prepared —
+   * the idiom the crop test above uses — whose plateaus do not span its raster desyncs them.
+   * Cell (0,1) reads past the plateaus array: its level is NaN, which poisons the count. The fill pass then
+   * emits 7 quads — 2 tops, 2 bottoms, and from cell (0,0) its south, west and north boundary walls;
+   * every wall of the NaN cell has NaN loop bounds and emits nothing — into a Sink sized from NaN,
+   * whose own guard (`v + 4 > NaN`) is false for every quad. Only this final check catches it.
+   */
+  it('rejects a Prepared whose plateaus are shorter than its raster', () => {
+    const prep: Prepared = { raster: raster(2, 1, () => 0), plateaus: new Uint16Array([0]), hMin: 0, hMax: 0, plateauCount: 1 }
+    expect(() => columns(prep, P)).toThrowError('columns: counted NaN quads, emitted 7')
   })
   it('volume equals the sum of column volumes for a pyramid', () => {
     const size = 9
