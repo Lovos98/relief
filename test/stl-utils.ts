@@ -18,20 +18,28 @@ export function signedVolume(positions: Float32Array, indices: Uint32Array): num
 }
 
 /**
- * Signed volume about a point `dy` below the base instead of about the origin.
+ * Signed volume about `(−dx, −dy, −dz)` instead of about the origin.
  *
- * `signedVolume` integrates about (0,0,0), and every bottom face lies in the y = 0 plane through
- * that point, so its scalar triple products are identically zero: the volume check cannot see the
- * bottom face at all. Translating the mesh makes those terms non-zero; for a closed surface the
- * result is unchanged, so requiring both origins to agree is a real test of the bottom.
+ * `signedVolume` integrates about (0,0,0), and **any face lying in a coordinate plane through the
+ * integration point has an identically-zero scalar triple product** — a face in x = 0 zeroes all
+ * three terms because `ax = bx = cx = 0`, and likewise for y = 0 and z = 0. `columns` lays out
+ * `x0 = j·c`, `z0 = i·c` from zero and puts the bottom at y = 0, so a mesh has faces in all three
+ * of those planes: the bottoms, the west boundary wall (`wallX(0, …)`) and the north boundary wall
+ * (`wallZ(0, …)`). The volume check cannot see any of them, and a cropped export tile restarts its
+ * coordinates at zero, so every tile has the same three blind planes.
+ *
+ * Offsetting on all three axes at once makes every such term non-zero in one evaluation. The
+ * defaults are unequal on purpose: equal offsets can leave a diagonal face degenerate. For a closed
+ * surface the result is unchanged by any translation, so requiring both origins to agree is a real
+ * test of the faces the origin hides.
  */
-export function volumeBelowBase(positions: Float32Array, indices: Uint32Array, dy = 1): number {
+export function volumeOffOrigin(positions: Float32Array, indices: Uint32Array, dx = 1, dy = 2, dz = 3): number {
   let v = 0
   for (let t = 0; t < indices.length; t += 3) {
     const a = indices[t]! * 3, b = indices[t + 1]! * 3, c = indices[t + 2]! * 3
-    const ax = positions[a]!, ay = positions[a + 1]! + dy, az = positions[a + 2]!
-    const bx = positions[b]!, by = positions[b + 1]! + dy, bz = positions[b + 2]!
-    const cx = positions[c]!, cy = positions[c + 1]! + dy, cz = positions[c + 2]!
+    const ax = positions[a]! + dx, ay = positions[a + 1]! + dy, az = positions[a + 2]! + dz
+    const bx = positions[b]! + dx, by = positions[b + 1]! + dy, bz = positions[b + 2]! + dz
+    const cx = positions[c]! + dx, cy = positions[c + 1]! + dy, cz = positions[c + 2]! + dz
     v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
   }
   return v / 6
@@ -40,22 +48,23 @@ export function volumeBelowBase(positions: Float32Array, indices: Uint32Array, d
 /**
  * Asserts a mesh reads the same volume from both origins, to a relative 1e-6 — three orders above
  * float32 round-off on a 1e8 mm³ sum, far below any real face being wrong. This is the half of the
- * volume check that can see the bottom at all; `signedVolume` alone is blind to it.
+ * volume check that can see a face in a coordinate plane at all; `signedVolume` alone is blind to
+ * every one of them.
  *
  * `label` names the mesh when several are asserted in a loop.
  */
 export function expectOriginsAgree(g: { positions: Float32Array; indices: Uint32Array }, label?: string): void {
   const v = signedVolume(g.positions, g.indices)
-  expect(Math.abs(volumeBelowBase(g.positions, g.indices) - v), label).toBeLessThanOrEqual(1e-6 * Math.abs(v))
+  expect(Math.abs(volumeOffOrigin(g.positions, g.indices) - v), label).toBeLessThanOrEqual(1e-6 * Math.abs(v))
 }
 
 /**
  * Asserts a mesh's volume against an expected value, from both origins. `precision` is
  * `toBeCloseTo`'s decimal places and applies to the expected value only.
  */
-export function expectVolume(g: { positions: Float32Array; indices: Uint32Array }, expectedMM3: number, precision = 6): void {
-  expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expectedMM3, precision)
-  expectOriginsAgree(g)
+export function expectVolume(g: { positions: Float32Array; indices: Uint32Array }, expectedMM3: number, precision = 6, label?: string): void {
+  expect(signedVolume(g.positions, g.indices), label).toBeCloseTo(expectedMM3, precision)
+  expectOriginsAgree(g, label)
 }
 
 /** Binary STL → unshared triangle soup, same layout buildRelief produces. */
