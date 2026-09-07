@@ -22,6 +22,12 @@ jobs:
       - run: pnpm lint
       # Not `pnpm test`: that script is plain `vitest run`, which collects no coverage, so the
       # per-glob thresholds in vite.config.ts would never be evaluated and could never fail the build.
+      # `--coverage` stays out of the `test` script on purpose, rather than being added there and this
+      # step left as `pnpm test`: .claude/hooks/pre-commit-checks.sh runs `pnpm test` on every commit a
+      # Claude session makes, so thresholds in that script would fail the ordinary TDD sequence where a
+      # source file lands before the test covering it, and would push the commit tier well past the
+      # "costs seconds" budget. CI is therefore the only tier that enforces coverage — the cost is that
+      # this line and the `test` script must be kept in step by hand.
       - run: pnpm vitest run --coverage
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm e2e
