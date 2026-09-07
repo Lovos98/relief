@@ -45,7 +45,11 @@ export default function App() {
     if (texture !== 'map') return
     if (loadedKey.current === key && useTerrain.getState().texture.status !== 'idle') return
     loadedKey.current = key
-    void loadTexture({ lat, lon, sizeKm, rotationDeg })
+    /** `loadTexture`'s own `try` ends at the fetch; the resample that follows it allocates 4 MB and runs
+     *  outside it (terrain.ts), so an allocation failure rejects here. Unhandled it would strand the store
+     *  at `ready` with no rgba — plain tops, no message, and this effect's guard permanently disarmed.
+     *  `idle` is the loader's own failure state: the View row reports it and the guard re-arms on it. */
+    void loadTexture({ lat, lon, sizeKm, rotationDeg }).catch(() => useTerrain.setState({ texture: { status: 'idle', mosaic: null, rgba: null } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadTexture, texture, lat, lon, sizeKm])
   useEffect(() => { resampleTexture() }, [resampleTexture, rotationDeg])

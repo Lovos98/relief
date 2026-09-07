@@ -12,6 +12,7 @@ export function ReliefTab() {
   const settings = useSettingsValue()
   const set = useSettings((s) => s.set)
   const geometry = useTerrain((s) => s.geometry)
+  const textureStatus = useTerrain((s) => s.texture.status)
   const { relief, view } = settings
   const d = derive(settings)
   const g = geometry ? deriveFromGeometry(settings, geometry) : null
@@ -43,6 +44,12 @@ export function ReliefTab() {
         <Field label="Texture">
           <Segmented ariaLabel="texture" options={TEXTURES} value={view.texture} onChange={(texture) => set({ view: { texture } })} />
         </Field>
+        {/* Design § Error handling: `Map` selected but no map on the tops has two causes and the user can see
+            neither — a fetch in flight (the tops are plain until it lands) and a mosaic that never arrived.
+            Under `Plain` there is nothing to report: the store never fetches, so it sits `idle` by design. */}
+        {view.texture === 'map' && textureStatus !== 'ready' && (
+          <Note>{textureStatus === 'loading' ? 'Loading map…' : 'Map texture unavailable.'}</Note>
+        )}
         <Field label="Contour lines">
           <Toggle ariaLabel="contour lines" checked={view.contours} onChange={(contours) => set({ view: { contours } })} />
         </Field>

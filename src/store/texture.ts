@@ -32,10 +32,16 @@ export async function loadMosaic(region: Region): Promise<RgbaMosaic> {
   ctx.fillStyle = PLAIN_TINT
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   const jobs: Promise<void>[] = []
+  let misses = 0
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
-    jobs.push(fetchOsm(z, x, y).then((bmp) => { if (bmp) ctx.drawImage(bmp, (x - r.x0) * 256, (y - r.y0) * 256) }))
+    jobs.push(fetchOsm(z, x, y).then((bmp) => { if (!bmp) { misses++; return } ctx.drawImage(bmp, (x - r.x0) * 256, (y - r.y0) * 256) }))
   }
   await Promise.all(jobs)
+  /** A hole stays a hole — the tint is the honest "no map data here" (§4.1). But a mosaic where *every* tile
+   *  missed is not a map with holes, it is no map at all: uploaded, it renders as a convincing blank sheet
+   *  the user cannot tell from a dead tile server. Throwing hands `loadTexture` its `idle`, which is both the
+   *  state the View row reports and the one `App`'s dedupe guard re-arms on, so a toggle can retry. */
+  if (misses === cols * rows) throw new Error(`osm: all ${misses} texture tiles missing at z${z}`)
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
   return { data: img.data, width: img.width, height: img.height, x0: r.x0, y0: r.y0, z }
 }
