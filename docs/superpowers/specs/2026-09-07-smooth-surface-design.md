@@ -161,8 +161,15 @@ Pure function in `core`, one pass over the raster:
 err(i,j) = modelHeightM(i,j) − rawM(i,j)
 ```
 
-In **metres of terrain**, not millimetres of print — that is the unit in which "how correct is this"
-means something. Terraced: `hMin + level·stepM`. Smooth: the mean of that cell's four corners.
+`rawM` is the raster as it enters `prepare` — already resampled to the print grid and rotated
+(§7.1 step 1), but before the blur and before the quantise. That is the same surface the ghost
+draws, so the number and the picture describe one thing. It is not the original Terrarium tile data:
+the resample is a property of the chosen footprint and grid, not of the user's step and detail
+settings, and folding it in would make the metric move when it should not.
+
+Both sides in **metres of terrain**, not millimetres of print — that is the unit in which "how
+correct is this" means something. Model height: terraced `hMin + level·stepM`; smooth, the mean of
+that cell's four corners.
 
 Three numbers, because RMSE alone misleads:
 
