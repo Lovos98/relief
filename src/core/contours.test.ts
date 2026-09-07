@@ -1,3 +1,6 @@
+// `.githooks/pre-commit` runs this file as its canary on every commit that touches TypeScript, so
+// that a run which selects no other test still executes something. Do not skip it; if it moves,
+// update the `canary=` line in that hook.
 import { describe, expect, it } from 'vitest'
 import { CONTOUR_LIFT_MM, contourSegments } from './contours'
 import { buildRelief, prepare } from './relief'
