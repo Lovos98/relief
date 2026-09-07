@@ -72,3 +72,48 @@ test('[§5 UC3] dragging the square on the mini-map moves the centre on release 
   const e = expectedFor(`${Q}&lat=${after.get('lat')}&lon=${after.get('lon')}`)
   await expect.poll(() => relief.tiles.requests.length).toBe(requests + e.tiles.length)
 })
+
+/** §6: the four corner coordinates this spec's region implies, from `src/core/geo.ts`'s `regionCorners`, in its
+ *  order — NW, NE, SE, SW of the *unrotated* frame, which is the order the labels are mounted in. Literal, and
+ *  deliberately not recomputed by calling `regionCorners` here: a spec that re-ran the implementation to build its
+ *  own expectation would assert the code against itself and stay green through a corner-index swap. */
+const CORNERS_ROT0 = [
+  '50.9190° N · 4.6441° E',
+  '50.9190° N · 4.7580° E',
+  '50.8471° N · 4.7580° E',
+  '50.8471° N · 4.6441° E',
+]
+const CORNERS_ROT30 = [
+  '50.8962° N · 4.6233° E',
+  '50.9322° N · 4.7219° E',
+  '50.8699° N · 4.7789° E',
+  '50.8340° N · 4.6802° E',
+]
+
+test('[§6] the four corner labels carry the rotated corners’ coordinates, and cost no build of their own', async ({ relief, page }) => {
+  // Falsifiable: the two rotations share no label, so the pair pins the corner order and the rotation maths both.
+  expect(CORNERS_ROT30.filter((t) => CORNERS_ROT0.includes(t))).toEqual([])
+  await relief.open(Q)
+  const rotated = expectedFor(`${Q}&rot=30`)
+  const labels = page.getByTestId('corner-label')
+  await expect(labels).toHaveCount(4)
+  await expect(labels).toHaveText(CORNERS_ROT0)
+  /** The text says which corner a label NAMES; only the geometry says it is DRAWN there. The mesh corners project
+   *  under the iso camera to a diamond, so `CornerLabels`' position order reads off as [0] topmost, [1] rightmost,
+   *  [2] bottommost, [3] leftmost. Without this, swapping two of those positions leaves every string untouched. */
+  const boxes = await Promise.all((await labels.all()).map(async (l) => (await l.boundingBox())!))
+  const cx = boxes.map((b) => b.x + b.width / 2)
+  const cy = boxes.map((b) => b.y + b.height / 2)
+  expect(
+    [cy.indexOf(Math.min(...cy)), cx.indexOf(Math.max(...cx)), cy.indexOf(Math.max(...cy)), cx.indexOf(Math.min(...cx))],
+    'drawn clockwise from the top: NW, NE, SE, SW',
+  ).toEqual([0, 1, 2, 3])
+  const { builds } = await relief.probe()
+
+  await relief.tab('Region')
+  await relief.setStepper('rot', 30)
+  await expect(labels).toHaveText(CORNERS_ROT30)
+  // The rebuild has to land before the count is read, or a slow worker would read the build as never posted.
+  await expect(relief.overlay).toContainText(`${rotated.hMin} – ${rotated.hMax} m · ${rotated.plateauCount} plateaus`)
+  expect((await relief.probe()).builds, 'the rotation rebuilt once; the labels post nothing').toBe(builds + 1)
+})
