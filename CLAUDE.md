@@ -323,12 +323,14 @@ Two things to know about the commit tier:
   the legitimate case, a staged file that nothing tests, still has something to execute. Two
   reporters run on purpose: `default` puts vitest's own failure output on your screen, `json` is
   what the check reads.
-- **What it does not catch.** A staged file whose related set vitest computes as empty — a broken
-  import graph, say — rides the canary to a green hook, because the canary genuinely passed. Telling
-  that apart from the legitimate empty case would mean string-matching vitest's human-readable
-  output, which breaks on a patch bump. Accepted rather than fixed: the commit tier is fast
-  feedback, not the authoritative gate. CI runs the full suite with coverage on chromium and webkit
-  and catches it one commit later.
+- **What it does not catch.** Two cases, both riding the canary to a green hook because the canary
+  genuinely passed: a staged file whose related set vitest computes as empty (a broken import graph,
+  say), and a commit whose own related tests are all skipped. `numPassedTests > 0` is a weaker claim
+  than "the staged files' tests ran" — closing the gap would mean correlating per-file results
+  against the staged list, or string-matching vitest's human-readable output, and both break on a
+  patch bump. Accepted rather than fixed: the commit tier is fast feedback, not the authoritative
+  gate. CI runs the full suite with coverage on chromium and webkit and catches both one commit
+  later.
 - **`vitest related` resolves against the working tree, not the index.** A partially staged file is
   gated on what is on disk, not on what is being committed. Inherent to `related` and not worth
   engineering around, but it is the explanation for a surprising pass.
