@@ -1,3 +1,4 @@
+import { metersToLonLat } from '../src/core/geo'
 import { expect, test } from './helpers/app'
 import { expectedFor } from './helpers/expected'
 import { settled } from './helpers/frames'
@@ -59,6 +60,22 @@ test('[§5 UC4] left-drag pans the region: the preview follows before any load, 
   expect(after.get('lon'), 'the commit kept the centre in the URL').not.toBeNull()
   expect(Number(after.get('lon')), 'dragged east → centre west').toBeLessThan(Number(before.get('lon')))
   expect(Number(after.get('lat')), 'dragged north → centre south').toBeLessThan(Number(before.get('lat')))
+
+  /** Direction alone is green for *any* magnitude, which is the class the ledger's unexplained 8.8 km jump
+   *  belongs to: a `dragToCentre` scaling by `sizeKm` where it means `sizeKm * 1000`, or an `mPerMM` off by
+   *  the footprint, still moves the centre the right way and every other assertion here still passes. The
+   *  band is deliberately wide — pixels-to-millimetres is the camera's zoom and this spec has no business
+   *  pinning it — but a 120 px drag at `foot=100` is a fraction of one region width, and not a thousandth
+   *  of one either. Measured at zoom 1.6: 0.53 widths. The width comes from the app's own `metersToLonLat`
+   *  at the pre-drag centre, so a projection change moves the yardstick with the value it judges. */
+  const lat0 = Number(before.get('lat')), lon0 = Number(before.get('lon'))
+  const sizeKm = Number(after.get('size'))
+  expect(sizeKm, 'the URL carries the region size the width is derived from').toBeGreaterThan(0)
+  const widthDeg = Math.abs(metersToLonLat(lat0, lon0, sizeKm * 1000, 0).lon - lon0)
+  const dLon = Math.abs(Number(after.get('lon')) - lon0)
+  log('Δlon / one region width, in degrees', `${dLon} / ${widthDeg}`)
+  expect(dLon, 'a 120 px drag is a fraction of the region, not a hop to the next province').toBeLessThan(widthDeg)
+  expect(dLon, 'and not a thousandth of it either — the millimetre-to-metre scale is real').toBeGreaterThan(0.1 * widthDeg)
 
   /** The drag distance in millimetres is a camera-zoom question the test has no business pinning, so the load's
    *  size comes from the oracle run over the centre the app committed — not from a count copied off a run. */
