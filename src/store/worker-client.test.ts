@@ -205,9 +205,13 @@ describe('worker-client ask()', () => {
     expect(first.terminated).toBe(true)
   })
 
-  /** `terminate()` stops the events, but a stale one already queued would otherwise retire whoever
-   *  holds the slot now — reintroducing the same hang through a narrower door. */
-  it('lets a retired worker fail again without taking its replacement down', async () => {
+  /** `terminate()` stops the events, but a stale one already queued still runs. It must be inert:
+   *  not retire whoever holds the slot now, and — the half that matters more — not reject the asks
+   *  in flight on the replacement. Those rejections would put "The relief worker failed" under the
+   *  canvas for a build that was fine, and the reply that does arrive is dropped as an unknown id.
+   *  The stale error therefore has to land while the replacement is mid-ask; fired after it
+   *  settles, `pending` is empty and there is nothing left for the clear to destroy. */
+  it('lets a retired worker fail again without disturbing its replacement', async () => {
     const { ask } = await freshClient()
     const dead = ask(build)
     const first = StubWorker.made[0]!
@@ -219,11 +223,11 @@ describe('worker-client ask()', () => {
     fresh.reply(exported(2))
     await settled
 
+    const after = ask(build)
     first.onerror!({ message: 'boom again' })
     expect(fresh.terminated).toBe(false)
-
-    const after = ask(build)
     expect(StubWorker.made).toHaveLength(2)
+
     const done = exported(3)
     fresh.reply(done)
     await expect(after).resolves.toBe(done)
