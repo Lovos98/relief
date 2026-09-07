@@ -137,6 +137,28 @@ describe('useTerrain.resampleTexture', () => {
   })
 })
 
+describe('useTerrain.loadTexture', () => {
+  const seam = tileToLonLat(2102, 1373.5, 12)
+  const region = { lat: seam.lat, lon: seam.lon, sizeKm: 2, rotationDeg: 0 }
+
+  /** No double: in the node environment `loadMosaic` reaches the missing `OffscreenCanvas`
+   *  before it reaches the network, so this exercises the real function's real failure path. */
+  it('[§5 UC7] drops the previous map when a load starts, and leaves it dropped when the load fails', async () => {
+    useSettings.setState({ region })
+    useTerrain.setState({ texture: { status: 'ready', mosaic: twoTiles(), rgba: { data: new Uint8ClampedArray([255, 0, 0, 255]), n: 1 } } })
+
+    const inFlight = useTerrain.getState().loadTexture(region)
+    /** Keeping the old mosaic here would paint the *previous* region's streets on the new
+     *  relief with no signal — a wrong map reads as a real one. */
+    expect(useTerrain.getState().texture).toEqual({ status: 'loading', mosaic: null, rgba: null })
+
+    await inFlight
+    /** And a failure must not strand that stale mosaic: `idle` with a non-null mosaic would let
+     *  the next rotation resample the old map against the new centre, forever. */
+    expect(useTerrain.getState().texture).toEqual({ status: 'idle', mosaic: null, rgba: null })
+  })
+})
+
 describe('useTerrain.setDragOffset', () => {
   it('[§4.3] starts with no preview offset and holds the one it is given', () => {
     expect(useTerrain.getState().dragOffsetMM).toBeNull()

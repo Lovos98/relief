@@ -122,13 +122,18 @@ export const useTerrain = create<TerrainStore>((set, get) => ({
    *  Only the newest load may write, the same guard `load()` uses. */
   loadTexture: async (region) => {
     const g = ++textureGeneration
-    set((s) => ({ texture: { ...s.texture, status: 'loading' } }))
+    /** Cleared, not kept: a load starts because the region changed, and the old mosaic is a map of
+     *  the old place. Held through the fetch it paints the wrong streets on the new relief with no
+     *  signal, and `resampleRgba` clamps the out-of-range samples to the mosaic edge, so the result
+     *  still reads as a plausible map. Plain tops are the honest state until the new one lands. */
+    set({ texture: { status: 'loading', mosaic: null, rgba: null } })
     let mosaic: RgbaMosaic
     try {
       mosaic = await loadMosaic(region)
     /** No console line: a missing texture is a plain top, which is a legal view, not a failure
-     *  the user is waiting on. `idle` is what lets a later toggle try again. */
-    } catch { if (g === textureGeneration) set((s) => ({ texture: { ...s.texture, status: 'idle' } })); return }
+     *  the user is waiting on. `idle` is what lets a later toggle try again — and it stays empty,
+     *  or a later rotation would resample a stale mosaic against the new centre for good. */
+    } catch { if (g === textureGeneration) set({ texture: { status: 'idle', mosaic: null, rgba: null } }); return }
     if (g !== textureGeneration) return
     /** The region is re-read, not reused: a rotation during the fetch must win over the one
      *  this call captured, or the map lands turned the wrong way (same reason `load()` calls `sample`). */
