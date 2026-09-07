@@ -111,6 +111,29 @@ describe('buildRelief (columns)', () => {
     expect(g.indices.length).toBe(triangleCount(g) * 3)
     expect(isClosed(g.positions, g.indices)).toBe(true)
   })
+  /**
+   * The map lands the right way up only if three conventions agree, and they live in three files that no
+   * other test compares: `columns` emits `v = 1 − i/h` for the tops (below), `resampleRgba` writes row 0 =
+   * north (core/texture.ts), and `Relief.tsx` sets `flipY = true` on the DataTexture — `DataTexture`
+   * defaults it to `false`, and without the flip data row 0 lands at v = 0 and the map is mirrored
+   * north-south. This pins the half that lives in core: north is v = 1, and v falls southward.
+   */
+  it('[§5 UC7] the top UVs put v = 1 on the north edge and fall southward', () => {
+    const w = 3, h = 2
+    const g = columns(prepare(raster(w, h, () => 0), P), P)
+    /** Tops are emitted first in cell order, four vertices per quad, and `Sink.top` writes (u0, v0) at the
+     *  cell's north-west corner (x0, z0) and (u0, v1) at its south-west (x0, z1). */
+    const uvOfCell = (i: number, j: number) => {
+      const o = (i * w + j) * 8
+      return { u: g.uvs[o]!, v: g.uvs[o + 1]!, vSouth: g.uvs[o + 3]! }
+    }
+    expect(uvOfCell(0, 0).v).toBe(1)
+    expect(uvOfCell(0, 0).u).toBe(0)
+    expect(uvOfCell(0, 0).vSouth).toBe(1 - 1 / h)
+    expect(uvOfCell(h - 1, w - 1).vSouth).toBe(0)
+    expect(uvOfCell(h - 1, w - 1).u).toBeCloseTo((w - 1) / w, 6)
+  })
+
   it('smoothing runs before quantising when sigma > 0', () => {
     const spike = raster(11, 11, (x, y) => (x === 5 && y === 5 ? 200 : 0))
     expect(buildRelief(spike, P).plateauCount).toBe(21)
