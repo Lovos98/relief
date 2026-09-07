@@ -359,5 +359,6 @@ threshold passes. A typo in a glob key, a folder rename, or a narrowed `coverage
 that gate with no warning anywhere in the output.
 
 `test/coverage-config.test.ts` exists solely to catch this: it reads the globs out of
-`vite.config.ts` and fails when any of them matches no non-test source file. It looks redundant
-against a green coverage run. It is not — do not delete it.
+`vite.config.ts` and fails when an `include` glob matches no non-test source file, or when a
+threshold glob matches nothing that `include` admits. It looks redundant against a green coverage
+run. It is not — do not delete it.
