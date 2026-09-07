@@ -12,6 +12,7 @@
     "typecheck": "tsc --project tsconfig.app.json --noEmit",
     "test": "vitest run",
     "bench": "vitest bench --run",
+    "bench:pipeline": "node --expose-gc --max-old-space-size=8192 test/bench/run.mjs",
     "test:watch": "vitest",
     "lint": "eslint .",
     "e2e": "playwright test",
