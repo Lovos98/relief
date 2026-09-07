@@ -66,15 +66,18 @@ test('[§5 UC4] left-drag pans the region: the preview follows before any load, 
    *  the footprint, still moves the centre the right way and every other assertion here still passes. The
    *  band is deliberately wide — pixels-to-millimetres is the camera's zoom and this spec has no business
    *  pinning it — but a 120 px drag at `foot=100` is a fraction of one region width, and not a thousandth
-   *  of one either. Measured at zoom 1.6: 0.53 widths. The width comes from the app's own `metersToLonLat`
-   *  at the pre-drag centre, so a projection change moves the yardstick with the value it judges. */
+   *  of one either. Measured at zoom 1.6: 0.53 widths. The ceiling is 0.8 and not one full width because the
+   *  jump it exists to catch is 1.10 widths: a bound that clears the single anomaly it was written for by 10 %
+   *  is not a bound. At 0.8 the measured drag still has a 1.5× margin, and a milder variant of the same bug —
+   *  8.0 km where the ledger's was 8.8 — no longer slips under it. The width comes from the app's own
+   *  `metersToLonLat` at the pre-drag centre, so a projection change moves the yardstick with the value it judges. */
   const lat0 = Number(before.get('lat')), lon0 = Number(before.get('lon'))
   const sizeKm = Number(after.get('size'))
   expect(sizeKm, 'the URL carries the region size the width is derived from').toBeGreaterThan(0)
   const widthDeg = Math.abs(metersToLonLat(lat0, lon0, sizeKm * 1000, 0).lon - lon0)
   const dLon = Math.abs(Number(after.get('lon')) - lon0)
   log('Δlon / one region width, in degrees', `${dLon} / ${widthDeg}`)
-  expect(dLon, 'a 120 px drag is a fraction of the region, not a hop to the next province').toBeLessThan(widthDeg)
+  expect(dLon, 'a 120 px drag is a fraction of the region, not a hop to the next province').toBeLessThan(0.8 * widthDeg)
   expect(dLon, 'and not a thousandth of it either — the millimetre-to-metre scale is real').toBeGreaterThan(0.1 * widthDeg)
 
   /** The drag distance in millimetres is a camera-zoom question the test has no business pinning, so the load's
