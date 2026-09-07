@@ -13,6 +13,7 @@
 8. [Plan-doc injection rule](#8-plan-doc-injection-rule)
 12. [Todo list discipline (TaskCreate)](#12-todo-list-discipline-taskcreate)
 14. [How we work](#14-how-we-work)
+15. [Gate tiers — what runs when](#15-gate-tiers--what-runs-when)
 
 ---
 
@@ -265,7 +266,7 @@ nothing about the geometry.
 ### Review-driven commits
 
 A commit lands only after:
-Test-set completeness reviewed → expert reviewer(s) ran on the diff → all criticals/highs addressed → pre-commit hook passes.
+Test-set completeness reviewed → expert reviewer(s) ran on the diff → all criticals/highs addressed → the commit-tier gate passes (§15).
 
 ### When to consult Context7
 
@@ -289,3 +290,74 @@ Sonnet and Haiku are not used. See §5 for the full roster.
 ### Optional tooling
 
 - **Caveman skill** (optional but recommended): install via `curl -fsSL https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.sh | bash`. Then `Skill("caveman", "lite")` at session start. If not installed, the inline rules in §1 apply.
+
+---
+
+## 15. Gate tiers — what runs when
+
+**Commit costs seconds, push costs nothing locally, CI runs everything.**
+
+| tier | what runs | cost |
+| --- | --- | --- |
+| **commit** — `.githooks/pre-commit` | `pnpm typecheck`, then `vitest related --run` over the staged `.ts`/`.tsx` files only | ~3 s. Zero when no `.ts`/`.tsx` is staged — a docs-only commit pays nothing |
+| **push** | nothing | 0 s. There is no `pre-push` hook, on purpose |
+| **CI** — `.github/workflows/ci.yml` | typecheck, lint, `pnpm vitest run --coverage` (per-glob thresholds from `vite.config.ts`), Playwright on chromium **and** webkit | minutes, on someone else's machine |
+
+**Activate the commit tier — one line, once per clone:**
+
+```
+git config core.hooksPath .githooks
+```
+
+A hook nobody activates is not a gate. `core.hooksPath` is local config, not a tracked file, so a
+fresh clone or a new worktree has no commit gate until someone runs that line.
+
+Two caveats on the commit tier:
+
+- `vitest related` resolves tests against the **working tree**, not the index. A partially staged
+  file is gated on what is on disk, not on what is being committed.
+- If `vitest related` matches no test file the hook passes (`--passWithNoTests`), because a staged
+  file with no test importing it is a normal state, not a failure. The cost is that a future change
+  which breaks the argument handling — passing the file list after a `--`, for instance, which
+  vitest silently drops — would turn the whole step into a no-op that reports success.
+
+### Two commit gates exist, and they overlap
+
+This is not a mistake; both are live and they run on different triggers.
+
+| | `.githooks/pre-commit` | `.claude/hooks/pre-commit-checks.sh` |
+| --- | --- | --- |
+| wired by | `git config core.hooksPath .githooks` | `.claude/settings.json`, `PreToolUse` on `Bash` |
+| fires on | any `git commit` in an activated clone — you at a terminal, a script, an agent | only a `git commit` issued through a Claude Code session's Bash tool, activated or not |
+| runs | `tsc` + related tests for the staged files | `tsc` + ESLint on staged files + the **full** Vitest suite |
+| bypass | `git commit --no-verify` | the gitignored `.tdd-red-commit` sentinel, which skips the Vitest step only |
+
+A Claude-made commit in an activated clone therefore pays typecheck twice, plus the related tests,
+plus the full suite. Under parallel agents that cost is per commit attempt, per agent. The
+duplication is deliberate for now: the Claude hook is the user's harness configuration, and the git
+hook is the portable tier that catches every commit the Claude hook never sees.
+
+### The coverage thresholds gate reachability, not assertion strength
+
+`vite.config.ts` sets per-glob thresholds — `src/core/**` at 100 on all four metrics, `src/store/**`
+and `src/worker/**` at 95 — and CI runs the unit suite with `--coverage` so they can fail the build.
+What they can and cannot see:
+
+> These coverage thresholds gate _reachability_, not _assertion strength_: they fail the build when
+> code stops being executed, and they are completely blind to a test whose assertions have been
+> weakened or deleted. Nothing automated on this branch enforces assertion strength — the mutation
+> testing that established it was done by hand, once, by the tasks that wrote these tests.
+
+Measured, not asserted: deleting the entire 22-line `[§5 UC9] a 2 × 2 plan exports a zip of
+compass-named tiles` test from `src/worker/handle.test.ts` moved coverage by exactly zero —
+741/276/111/510 statements/branches/functions/lines before and after, exit 0.
+
+### A coverage glob that matches nothing passes silently
+
+An unmatched glob builds an empty coverage map, and a zero denominator reports as 100%, so the
+threshold passes. A typo in a glob key, a folder rename, or a narrowed `coverage.include` disables
+that gate with no warning anywhere in the output.
+
+`test/coverage-config.test.ts` exists solely to catch this: it reads the globs out of
+`vite.config.ts` and fails when any of them matches no non-test source file. It looks redundant
+against a green coverage run. It is not — do not delete it.
