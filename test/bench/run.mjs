@@ -9,7 +9,7 @@
  *   pnpm bench:pipeline                 # every phase
  *   pnpm bench:pipeline build export    # only these phases
  *
- * Phases: build · export · texture · coalesce · boundary · split
+ * Phases: verify (load-insensitive) · build · export · texture · coalesce · boundary · split
  */
 import { isMainThread, parentPort } from 'node:worker_threads'
 import { createServer } from 'vite'

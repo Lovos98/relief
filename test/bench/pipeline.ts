@@ -6,7 +6,7 @@ import { DEFAULTS } from '../../src/core/settings'
 import { toStl } from '../../src/core/export/stl'
 import type { Region } from '../../src/core/types'
 import { benchBoundary, benchBuildSplit, benchExportSplit, Pool, stepperRun } from './boundary'
-import { benchBuilds, benchBuildStages, benchExports, benchExportStages, COLUMN_VARIANTS, EXPORT_VARIANTS, TOLERANCE, verifyExportTiles, type Verdict } from './experiments'
+import { benchBuilds, benchBuildStages, benchExports, benchExportStages, COLUMN_VARIANTS, EXPORT_VARIANTS, TOLERANCE, verifyExportTiles, verifyOnly, type Verdict } from './experiments'
 import { A3, CLIFF, hills, SIZES, SMALL, type Size } from './fixtures'
 import { mb, measure, ms, spread, table } from './measure'
 import { affineMaxTexelError, columnsFanBottom, uvAffine, uvAffineCentred, zipSliceIsRedundant } from './variants'
@@ -33,7 +33,7 @@ let sizeFilter: string[] = []
 const sizes = () => SIZES.filter((s) => sizeFilter.length === 0 || sizeFilter.includes(s.key))
 
 const verdictCell = (v: Verdict) =>
-  `${v.ok ? 'PASS' : 'FAIL'} · ${v.closed} · vol ${v.relAnalytic.toExponential(1)} vs analytic, ${v.relBaseline.toExponential(1)} vs baseline`
+  `${v.ok ? 'PASS' : 'FAIL'} · ${v.closed} · vol ${v.relAnalytic.toExponential(1)} vs analytic, ${v.relBaseline.toExponential(1)} vs baseline, ${v.relShifted.toExponential(1)} off-plane`
 
 // ── build ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -242,7 +242,34 @@ async function phaseSplit() {
 
 // ── entry ───────────────────────────────────────────────────────────────────────────────────────
 
+/** Load-insensitive: pass/fail only, safe to run on a busy machine. */
+function phaseVerify() {
+  heading('Correctness gate — no timing, safe under any load')
+  const rows: string[][] = []
+  for (const size of [SMALL, ...sizes()]) {
+    const withStl = size.gridN <= 1000
+    for (const { name, verdict } of verifyOnly(size, withStl)) {
+      rows.push([
+        size.label, name, verdict.triangles.toLocaleString('en-US'), verdict.closed,
+        verdict.analyticVolumeMM3.toExponential(6),
+        verdict.relAnalytic.toExponential(1),
+        verdict.relBaseline.toExponential(1),
+        verdict.relShifted.toExponential(1),
+        verdict.stlVolumeMM3 === null ? 'skipped' : verdict.stlVolumeMM3.toExponential(6),
+        verdict.ok ? 'PASS' : 'FAIL',
+      ])
+    }
+  }
+  say(table(['size', 'variant', 'triangles', 'closed', 'analytic volume mm3', 'mesh vs analytic', 'mesh vs baseline', 'off-plane origin', 'STL volume mm3', 'verdict'], rows))
+  say()
+  say('Export tiles (the cropped sub-rasters the export actually writes), A3:')
+  say()
+  say(table(['tile', 'triangles', 'correctness'],
+    verifyExportTiles(A3, columnsFanBottom, columns).map((v, i) => [`tile ${i + 1}`, v.triangles.toLocaleString('en-US'), verdictCell(v)])))
+}
+
 const PHASES: Record<string, () => void | Promise<void>> = {
+  verify: phaseVerify,
   build: phaseBuild,
   export: phaseExport,
   texture: phaseTexture,
@@ -254,7 +281,8 @@ const PHASES: Record<string, () => void | Promise<void>> = {
 export async function main(argv: string[]) {
   sizeFilter = argv.filter((a) => SIZES.some((s) => s.key === a))
   const wanted = argv.filter((a) => a in PHASES)
-  const names = wanted.length > 0 ? wanted : Object.keys(PHASES)
+  /** `verify` is not in the default set: the timed phases already gate on the same checks. */
+  const names = wanted.length > 0 ? wanted : Object.keys(PHASES).filter((n) => n !== 'verify')
   say(`# relief bench — node ${process.version}, ${new Date().toISOString()}`)
   say()
   say(`Load average at start: **${load()}**. Volume tolerance: relative ${TOLERANCE}.`)

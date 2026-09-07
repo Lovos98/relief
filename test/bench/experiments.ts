@@ -31,12 +31,35 @@ export type Verdict = {
   /** |mesh − analytic| / analytic and |mesh − baseline mesh| / baseline. */
   relAnalytic: number
   relBaseline: number
+  /** Same volume integrated about a point below the base — the only check that sees the bottom face. */
+  relShifted: number
   ok: boolean
 }
 
 export const TOLERANCE = 1e-6
 
 export const geometryBytes = (g: ColumnGeometry) => g.positions.byteLength + g.uvs.byteLength + g.indices.byteLength
+
+/**
+ * Signed volume about a point `dy` below the base instead of about the origin.
+ *
+ * `signedVolume` in test/stl-utils.ts integrates about (0,0,0), and every bottom face lies in the
+ * y = 0 plane through that point, so its scalar triple products are identically zero: the volume
+ * check cannot see the bottom face at all. That is precisely the face the fan variant replaces.
+ * Translating the mesh makes those terms non-zero; for a closed surface the result is unchanged, so
+ * requiring both origins to agree with the analytic column sum is a real test of the new bottom.
+ */
+export function volumeBelowBase(positions: Float32Array, indices: Uint32Array, dy = 1): number {
+  let v = 0
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]! * 3, b = indices[t + 1]! * 3, c = indices[t + 2]! * 3
+    const ax = positions[a]!, ay = positions[a + 1]! + dy, az = positions[a + 2]!
+    const bx = positions[b]!, by = positions[b + 1]! + dy, bz = positions[b + 2]!
+    const cx = positions[c]!, cy = positions[c + 1]! + dy, cz = positions[c + 2]!
+    v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+  }
+  return v / 6
+}
 
 /**
  * A variant is a candidate only if it is closed, has the volume the raster implies, and survives an
@@ -60,10 +83,12 @@ export function verify(g: ColumnGeometry, baselineMeshVolume: number | null, wit
   const relAnalytic = rel(meshVolumeMM3, g.volumeMM3)
   const relBaseline = baselineMeshVolume === null ? 0 : rel(meshVolumeMM3, baselineMeshVolume)
   const relStl = stlVolumeMM3 === null ? 0 : rel(stlVolumeMM3, meshVolumeMM3)
+  const relShifted = rel(volumeBelowBase(g.positions, g.indices), g.volumeMM3)
   return {
     triangles, closed, bytes: geometryBytes(g),
-    analyticVolumeMM3: g.volumeMM3, meshVolumeMM3, stlVolumeMM3, relAnalytic, relBaseline,
-    ok: closed !== 'NOT CLOSED' && relAnalytic < TOLERANCE && relBaseline < TOLERANCE && relStl < TOLERANCE,
+    analyticVolumeMM3: g.volumeMM3, meshVolumeMM3, stlVolumeMM3, relAnalytic, relBaseline, relShifted,
+    ok: closed !== 'NOT CLOSED' && relAnalytic < TOLERANCE && relBaseline < TOLERANCE
+      && relStl < TOLERANCE && relShifted < TOLERANCE,
   }
 }
 
@@ -191,4 +216,16 @@ export function verifyExportTiles(size: Size, fn: ColumnsFn, baseline: ColumnsFn
     }
   }
   return out
+}
+
+/** Correctness only, no timing — the gate that disqualifies a variant before it is ever measured. */
+export function verifyOnly(size: Size, withStl: boolean): { name: string; verdict: Verdict }[] {
+  const raster = hills(size.gridN)
+  let baselineMeshVolume: number | null = null
+  return COLUMN_VARIANTS.map((v) => {
+    const prep = prepare(raster, size.params)
+    const verdict = verify(v.fn(prep, size.params), baselineMeshVolume, withStl)
+    baselineMeshVolume ??= verdict.meshVolumeMM3
+    return { name: v.name, verdict }
+  })
 }
