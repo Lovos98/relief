@@ -10,16 +10,21 @@ const pending = new Map<number, Pending>()
 
 /** A worker-level failure never reaches onmessage, so every in-flight ask must be rejected here or it hangs forever. */
 function failAll(message: string, dead: Worker) {
+  /** Nothing on behalf of a worker that no longer holds the slot. `worker` stops pointing at an
+   *  instance only here, on the way out of a call that already rejected and cleared everything it
+   *  owned — so a second, already-queued error event from it has nothing left of its own to fail,
+   *  and the pending entries it would find belong to its replacement. Rejecting those puts "The
+   *  relief worker failed" under the canvas for a build that was fine and drops the reply that
+   *  does arrive as an unknown id. */
+  if (worker !== dead) return
   for (const { reject } of pending.values()) reject(new Error(message))
   pending.clear()
-  /** And the worker is retired, not reused. When the failure was the script failing to load, that
-   *  worker will never answer anything again: kept as the cached instance it turns every later ask
-   *  into the same silent hang — `building` stuck true, no error to show and nothing to retry.
-   *  A replacement that fails too at least fails loudly, once per ask.
-   *  Only if it still holds the slot: a late error from an already-replaced worker must not
-   *  terminate its replacement, which would reintroduce the hang through a narrower door. */
+  /** The worker is retired, not reused. When the failure was the script failing to load it will
+   *  never answer anything again: kept as the cached instance it turns every later ask into a
+   *  silent hang — `building` stuck true, no error to show and nothing to retry. A replacement
+   *  that fails too at least fails loudly, once per ask. */
   dead.terminate()
-  if (worker === dead) worker = null
+  worker = null
 }
 
 /** Constructed on the first `ask`, not at import: `Worker` does not exist in node, and a module-scope
