@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULTS, LIMITS } from '../core/settings'
-import { useSettings } from './settings'
+import { useSettings, useSettingsValue } from './settings'
 import { parseSettings, serializeSettings } from './url'
 
 // Node environment: no window, so the debounced replaceState write-back never runs here. It is covered by E2E.
@@ -75,5 +77,67 @@ describe('settings store region clamp', () => {
     useSettings.getState().set({ region: { lat: 89.5, lon: 181.5 } })
     const kept = useSettings.getState()
     expect(parseSettings(serializeSettings(kept)).region).toEqual(kept.region)
+  })
+})
+
+/** `window` is a platform global node does not have, so the two lines that own §3.4's write-back —
+ *  the debounced `replaceState` and the one on load — are unreachable in the node environment
+ *  until it is stubbed. The store itself is the real one. */
+async function loadWithWindow(search: string) {
+  const written: string[] = []
+  vi.stubGlobal('window', {
+    location: { search },
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+    clearTimeout: (id: number) => clearTimeout(id),
+    history: { replaceState: (_state: unknown, _title: string, url: string) => written.push(url) },
+  })
+  vi.resetModules()
+  const mod = await import('./settings')
+  return { written, store: mod.useSettings }
+}
+
+describe('settings store URL write-back', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  /** UC1: the URL is populated on load, not only after the first change — a link with two keys in
+   *  it comes back as the whole state, so what the user copies is complete. */
+  it('[§3.4] hydrates from the query string and writes the full state back on load', async () => {
+    vi.useFakeTimers()
+    const { written, store } = await loadWithWindow('?step=25&cuts=1')
+    expect(store.getState().relief.stepM).toBe(25)
+    expect(store.getState().view.cuts).toBe(true)
+    expect(written).toEqual([serializeSettings(parseSettings('?step=25&cuts=1'))])
+  })
+
+  /** A stepper held down writes once, not once per keypress: `replaceState` per step would make the
+   *  back button useless and thrash the history API. */
+  it('[§3.4] debounces two rapid changes into one write carrying the last value', async () => {
+    vi.useFakeTimers()
+    const { written, store } = await loadWithWindow('')
+    store.getState().set({ relief: { stepM: 20 } })
+    store.getState().set({ relief: { stepM: 30 } })
+
+    await vi.advanceTimersByTimeAsync(299)
+    expect(written).toHaveLength(1) // still only the on-load write
+    await vi.advanceTimersByTimeAsync(1)
+    expect(written).toEqual([serializeSettings(parseSettings('')), serializeSettings(parseSettings('?step=30'))])
+  })
+})
+
+/** `useSettingsValue` is what a component passes to `derive(settings)`. Rendered on the server there
+ *  is one pass and no store subscription, which is all this line needs: what it selects, and what it
+ *  leaves out. `renderToStaticMarkup` is React's own node renderer, not a double. */
+describe('useSettingsValue', () => {
+  it('[§4.2] selects the four settings slices and nothing else', () => {
+    let seen: unknown
+    const Probe = () => { seen = useSettingsValue(); return null }
+    renderToStaticMarkup(createElement(Probe))
+    expect(seen).toEqual({ region: DEFAULTS.region, relief: DEFAULTS.relief, print: DEFAULTS.print, view: DEFAULTS.view })
+    /** `set` must not ride along: `derive` takes a Settings, and an action in that object turns
+     *  every settings-shaped comparison in the panel into a mismatch. */
+    expect(Object.keys(seen as object).sort()).toEqual(['print', 'region', 'relief', 'view'])
   })
 })
