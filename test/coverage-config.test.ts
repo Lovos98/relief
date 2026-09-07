@@ -17,11 +17,9 @@ type CoverageConfig = { include?: string[]; thresholds?: Record<string, unknown>
 /** Read from the config rather than retyped here: a copy would drift from the thing it guards. */
 const coverage = config.test?.coverage as CoverageConfig | undefined
 
-/** Every glob the coverage config resolves against the tree — the `include` list and the threshold globs. */
-function configuredGlobs(): string[] {
-  const thresholdGlobs = Object.keys(coverage?.thresholds ?? {}).filter((key) => !NOT_A_GLOB.has(key))
-  return [...(coverage?.include ?? []), ...thresholdGlobs]
-}
+/** The two glob surfaces of the coverage config, kept apart because they are matched against different sets. */
+const includeGlobs = coverage?.include ?? []
+const thresholdGlobs = Object.keys(coverage?.thresholds ?? {}).filter((key) => !NOT_A_GLOB.has(key))
 
 /**
  * Non-test sources only. Vitest excludes `*.test.ts` from coverage by default, so a glob matching
@@ -36,8 +34,16 @@ describe('coverage config', () => {
   // denominator is 100. So a typo'd key, a renamed folder or a narrowed `include` does not fail the
   // build — it silently switches that gate off while the config still reads like a gate.
   it('gates only on globs that match a real source file, so no threshold can pass on an empty set', () => {
-    const globs = configuredGlobs()
-    expect(globs.length).toBeGreaterThan(0) // the extraction above still finds the config's globs
-    expect(globs.filter((glob) => sourcesMatching(glob).length === 0)).toEqual([])
+    // Both extractions above still find the config's globs, so neither assertion below is vacuous.
+    expect(includeGlobs.length).toBeGreaterThan(0)
+    expect(thresholdGlobs.length).toBeGreaterThan(0)
+
+    expect(includeGlobs.filter((glob) => sourcesMatching(glob).length === 0)).toEqual([])
+
+    // A threshold glob is matched against the coverage map, which `include` has already filtered —
+    // never against the disk. So it must intersect what `include` admits, not merely match a file:
+    // narrowing `include` while leaving a threshold key behind is what silently orphans a gate.
+    const included = new Set(includeGlobs.flatMap(sourcesMatching))
+    expect(thresholdGlobs.filter((glob) => !sourcesMatching(glob).some((f) => included.has(f)))).toEqual([])
   })
 })
