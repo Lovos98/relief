@@ -9,9 +9,17 @@ let nextId = 1
 const pending = new Map<number, Pending>()
 
 /** A worker-level failure never reaches onmessage, so every in-flight ask must be rejected here or it hangs forever. */
-function failAll(message: string) {
+function failAll(message: string, dead: Worker) {
   for (const { reject } of pending.values()) reject(new Error(message))
   pending.clear()
+  /** And the worker is retired, not reused. When the failure was the script failing to load, that
+   *  worker will never answer anything again: kept as the cached instance it turns every later ask
+   *  into the same silent hang — `building` stuck true, no error to show and nothing to retry.
+   *  A replacement that fails too at least fails loudly, once per ask.
+   *  Only if it still holds the slot: a late error from an already-replaced worker must not
+   *  terminate its replacement, which would reintroduce the hang through a narrower door. */
+  dead.terminate()
+  if (worker === dead) worker = null
 }
 
 /** Constructed on the first `ask`, not at import: `Worker` does not exist in node, and a module-scope
@@ -19,8 +27,8 @@ function failAll(message: string) {
 let worker: Worker | null = null
 function getWorker(): Worker {
   if (worker) return worker
-  worker = new Worker(new URL('../worker/relief.worker.ts', import.meta.url), { type: 'module' })
-  worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
+  const w = new Worker(new URL('../worker/relief.worker.ts', import.meta.url), { type: 'module' })
+  w.onmessage = (e: MessageEvent<WorkerMessage>) => {
     const p = pending.get(e.data.id)
     if (!p) return
     /** Progress shares the id with its request and must not settle it. */
@@ -28,9 +36,12 @@ function getWorker(): Worker {
     pending.delete(e.data.id)
     p.resolve(e.data)
   }
-  worker.onerror = (e) => failAll(e.message || 'The relief worker failed.')
-  worker.onmessageerror = () => failAll('The relief worker sent a message that could not be read.')
-  return worker
+  /** Each handler names its own worker, so a failure retires the one that failed and not whichever
+   *  instance happens to be cached when the event lands. */
+  w.onerror = (e) => failAll(e.message || 'The relief worker failed.', w)
+  w.onmessageerror = () => failAll('The relief worker sent a message that could not be read.', w)
+  worker = w
+  return w
 }
 
 /** Requests are structured-cloned on purpose: the store keeps the raster for the next rebuild. Replies are transferred. */
