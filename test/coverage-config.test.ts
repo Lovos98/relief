@@ -22,11 +22,13 @@ const includeGlobs = coverage?.include ?? []
 const thresholdGlobs = Object.keys(coverage?.thresholds ?? {}).filter((key) => !NOT_A_GLOB.has(key))
 
 /**
- * Non-test sources only. Vitest excludes `*.test.ts` from coverage by default, so a glob matching
- * nothing but tests yields an empty coverage map just as a glob matching nothing at all does.
+ * Only files vitest's default `coverage.exclude` keeps — so neither `*.test.ts` nor `*.d.ts`. A glob
+ * matching nothing but those yields an empty coverage map just as a glob matching nothing at all does.
  */
 function sourcesMatching(glob: string): string[] {
-  return globSync(glob, { cwd: ROOT }).filter((p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p))
+  return globSync(glob, { cwd: ROOT }).filter(
+    (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !/\.d\.ts$/.test(p),
+  )
 }
 
 describe('coverage config', () => {
