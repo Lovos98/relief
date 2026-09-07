@@ -16,7 +16,7 @@ translucent **ghost** of the raw terrain, and a numeric **fidelity** readout.
 
 A predecessor (`Archive/leuven-topology`, commits `a1e49b1` and `7fec5a2`, 2026-05-24) shipped an
 edge-smoothing strategy dropdown that "worked totally not". The postmortem
-(`.superpowers/sdd/smoothing-postmortem.md`) found two causes, neither of which was ever written
+(`docs/research/2026-09-07-edge-smoothing-postmortem.md`) found two causes, neither of which was ever written
 down at the time:
 
 1. **The smoothed curve drove the walls while the tops stayed on the raster grid.** Two geometries
@@ -265,7 +265,7 @@ rows, and the download yields one closed STL per tile. Toggling `ghost` changes 
 ## Out of scope
 
 - **Edge smoothing** (terraces kept, outlines curved). The other axis the owner chose. Stays v2;
-  its design constraints are in `.superpowers/sdd/smoothing-postmortem.md`.
+  its design constraints are in `docs/research/2026-09-07-edge-smoothing-postmortem.md`.
 - Longitude wrapping, the sea-level clamp, and the `LIMITS.footprintMM` cap — all recorded in the
   2026-09-07 handoff, none of them blocked by or blocking this work.
 - The fan-bottom optimisation for **terraced** mode. `bench` proved it correct and worth −46%

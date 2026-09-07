@@ -107,7 +107,7 @@ class is real and cheap to state in a plan's Global Constraints.
   Nominatim; Leuven is only `DEFAULTS`). Three real edges: no longitude wrap, ±85° plus a 25 km box exceeds
   mercator, and **no sea-level clamp** — `quantise` uses the raster minimum, so coasts and islands print
   bathymetry as terraces.
-- **The edge-smoothing postmortem is written** (`.superpowers/sdd/smoothing-postmortem.md`, kept outside git).
+- **The edge-smoothing postmortem is written** (`docs/research/2026-09-07-edge-smoothing-postmortem.md`, kept outside git).
   Root cause of the Python predecessor's failure: the smoothed curve drove the **walls** while the **tops**
   stayed on the raster grid, so nothing shared an edge — never closed, never manifold, in any version. Second
   cause: the strategy dropdown was viewer-only; the STL exporter had one algorithm behind a boolean, so the
