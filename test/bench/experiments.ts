@@ -181,7 +181,31 @@ function concatEntries(entries: ZipEntry[]): ArrayBuffer {
   return out.buffer
 }
 
-/** Where the export's milliseconds go. The last row separates fflate's own work from the memcpy it must do. */
+const CRC_TABLE = (() => {
+  const t = new Int32Array(256)
+  for (let i = 0; i < 256; i++) {
+    let c = i
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    t[i] = c
+  }
+  return t
+})()
+
+/**
+ * One CRC-32 pass over the same bytes. Every zip entry needs one whatever writes the archive, so this
+ * is the floor a hand-rolled stored-zip writer would still pay — it says whether replacing fflate
+ * could help at all.
+ */
+function crc32Pass(entries: ZipEntry[]): number {
+  let c = -1
+  for (const e of entries) {
+    const b = new Uint8Array(e.data)
+    for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]!) & 0xff]! ^ (c >>> 8)
+  }
+  return (c ^ -1) >>> 0
+}
+
+/** Where the export's milliseconds go. The last rows separate fflate's own work from the floor. */
 export function benchExportStages(size: Size, runs: number, warmup: number): Stat[] {
   const raster = hills(size.gridN)
   const prep = prepare(raster, size.params)
@@ -199,7 +223,8 @@ export function benchExportStages(size: Size, runs: number, warmup: number): Sta
     { name: 'toStl x tiles', fn: () => geoms.map((g, i) => toStl(g, `t${i}`)) },
     { name: 'zipStls (fflate level 0 + the slice)', fn: () => zipStls(entries) },
     { name: 'zipStlsNoSlice (fflate level 0)', fn: () => zipStlsNoSlice(entries) },
-    { name: 'raw concat of the same bytes', fn: () => concatEntries(entries) },
+    { name: 'raw concat of the same bytes (memcpy floor)', fn: () => concatEntries(entries) },
+    { name: 'one CRC-32 pass over the same bytes (zip floor)', fn: () => crc32Pass(entries) },
   ], runs, warmup).map((r) => r.stat)
 }
 
