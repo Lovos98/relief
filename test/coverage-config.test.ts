@@ -12,7 +12,10 @@ const ROOT = join(__dirname, '..')
  */
 const NOT_A_GLOB = new Set(['perFile', 'autoUpdate', '100', 'lines', 'statements', 'functions', 'branches'])
 
-type CoverageConfig = { include?: string[]; thresholds?: Record<string, unknown> }
+/** The four metrics vitest gates on. A threshold missing any of them does not gate that metric. */
+const METRICS = ['lines', 'statements', 'functions', 'branches'] as const
+
+type CoverageConfig = { include?: string[]; exclude?: string[]; thresholds?: Record<string, unknown> }
 
 /** Read from the config rather than retyped here: a copy would drift from the thing it guards. */
 const coverage = config.test?.coverage as CoverageConfig | undefined
@@ -21,25 +24,43 @@ const coverage = config.test?.coverage as CoverageConfig | undefined
 const includeGlobs = coverage?.include ?? []
 const thresholdGlobs = Object.keys(coverage?.thresholds ?? {}).filter((key) => !NOT_A_GLOB.has(key))
 
+const matching = (glob: string): string[] => globSync(glob, { cwd: ROOT })
+
 /**
- * Only files that can carry coverage, for two different reasons — a glob matching nothing but these
- * yields an empty coverage map just as a glob matching nothing at all does.
+ * Files that never reach the coverage map, derived from the config rather than assumed:
  *
- * `*.test.ts`: vitest's default `coverage.exclude` is `[]`; test files are excluded because
- * `test.include` is appended to it at runtime (`vitest/dist/chunks/coverage.*.js`, "Add hard-coded
- * default coverage exclusions"), so they never reach the map.
+ * - `test.include` is appended to `coverage.exclude` at runtime (`vitest/dist/chunks/coverage.*.js`,
+ *   "Add hard-coded default coverage exclusions"), so vitest's own test globs decide this — not a
+ *   hardcoded `*.test.ts`, which would disagree with the config the day someone renames to `*.spec.ts`.
+ * - `coverage.exclude` subtracts *after* `include` admits, so it can empty a glob on its own.
+ */
+const notCovered = new Set([...(config.test?.include ?? []), ...(coverage?.exclude ?? [])].flatMap(matching))
+
+/**
+ * Only files that can carry coverage — a glob matching nothing but these yields an empty coverage
+ * map just as a glob matching nothing at all does.
  *
- * `*.d.ts`: excluded by vitest nowhere at all. It enters the map via `getUntestedFiles` and
- * transforms to zero statements, so a declaration-only glob would gate an empty map — same vacuous
- * outcome, different mechanism.
+ * `*.d.ts` is excluded by vitest nowhere at all: it enters the map via `getUntestedFiles` and
+ * transforms to zero statements, so a declaration-only glob would gate an empty map. Same vacuous
+ * outcome as an unmatched glob, different mechanism.
  *
  * Errs strict on `.js`/`.mjs`, which `include` would admit: known, and no gap for this config, whose
  * globs cover TypeScript only.
  */
 function sourcesMatching(glob: string): string[] {
-  return globSync(glob, { cwd: ROOT }).filter(
-    (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !/\.d\.ts$/.test(p),
-  )
+  return matching(glob).filter((p) => /\.tsx?$/.test(p) && !/\.d\.ts$/.test(p) && !notCovered.has(p))
+}
+
+/**
+ * `resolveGlobThresholds` coerces every non-number to `undefined`, and `checkThresholds` skips a glob
+ * whose four metrics are all undefined — so `{}`, `{ lines: '100' }` and `{ lines: 0 }` gate nothing,
+ * and `{ lines: 100 }` alone silently leaves the other three ungated. The `{ 100: true }` shorthand is
+ * valid vitest but deliberately not accepted here: this config spells its metrics out.
+ */
+function gatesEveryMetric(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const metrics = value as Record<string, unknown>
+  return METRICS.every((m) => typeof metrics[m] === 'number' && (metrics[m] as number) > 0)
 }
 
 describe('coverage config', () => {
@@ -64,9 +85,15 @@ describe('coverage config', () => {
     expect(thresholdGlobs.filter((glob) => !sourcesMatching(glob).some((f) => included.has(f)))).toEqual([])
 
     // The reverse, and the likelier mistake: adding a glob to `include` buys coverage output and no
-    // gate. Exact string match, not intersection — these two lists are kept key-for-key, and an
-    // intersection would accept `include: ['src/**']` against one `src/core/**` key while everything
-    // else under src/ is measured and ungated. Measuring without gating needs saying out loud.
+    // gate. Exact string match, not intersection — an intersection would accept `include: ['src/**']`
+    // against one `src/core/**` key while everything else under src/ is measured and ungated.
+    // The cost: this REQUIRES key-for-key spelling between `include` and `thresholds`. Two idioms a
+    // reasonable person writes fail here — global metrics plus one glob override, and the same file
+    // set spelled differently (`src/{core,store,worker}/**`, or `src/core/**/*.ts` against a
+    // `src/core/**` key). Both fail loudly, which is the right direction, but neither is a config bug.
     expect(includeGlobs.filter((glob) => !thresholdGlobs.includes(glob))).toEqual([])
+
+    // Keys alone prove nothing: a threshold whose metrics vitest coerces away gates nothing at all.
+    expect(thresholdGlobs.filter((glob) => !gatesEveryMetric(coverage?.thresholds?.[glob]))).toEqual([])
   })
 })
