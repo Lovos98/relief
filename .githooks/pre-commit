@@ -4,15 +4,28 @@
 # Activate with:  git config core.hooksPath .githooks
 set -euo pipefail
 
-staged=()
-while IFS= read -r file; do
-  staged+=("$file")
-done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx')
+# core.quotePath=false: git otherwise emits non-ASCII paths escaped and quoted, which
+# `vitest related` cannot resolve — and an unresolvable path is ignored silently.
+staged() {
+  git -c core.quotePath=false diff --cached --name-only --diff-filter="$1" -- '*.ts' '*.tsx'
+}
 
-# A docs-only commit must not pay for a typecheck.
-(( ${#staged[@]} )) || exit 0
+# Deletions count here but not below. Removing a module is the change most likely to break `tsc`
+# across the project, and it must not slip through as if it were a docs-only commit.
+touched=()
+while IFS= read -r f; do touched+=("$f"); done < <(staged ACMRD)
+(( ${#touched[@]} )) || exit 0
 
 pnpm typecheck
+
+# ACMR, so every path exists on disk. One that does not means it did not survive transport, and
+# `vitest related` skips an unresolvable path in silence — the canary would then carry the run to
+# a green exit having tested none of the staged files. Fail instead.
+related=()
+while IFS= read -r f; do
+  [[ -e $f ]] || { printf 'pre-commit: staged path did not reach vitest intact: %s\n' "$f" >&2; exit 1; }
+  related+=("$f")
+done < <(staged ACMR)
 
 # Two halves of one guard, and neither works alone.
 #
@@ -26,8 +39,11 @@ pnpm typecheck
 # and must not fail. With it, an empty run can only mean our arguments never reached vitest.
 #
 # So: never drop the flag, and never put `--` before the file list.
-related=("${staged[@]}")
-canary=$(git ls-files '*.test.ts' | head -1)
+canary=$(git -c core.quotePath=false ls-files '*.test.ts' | head -1)
 if [[ -n $canary ]]; then related+=("$canary"); fi
 
-pnpm exec vitest related --run --passWithNoTests=false "${related[@]}"
+# bash 3.2 treats "${empty[@]}" under `set -u` as unbound. Reachable only by a deletion-only commit
+# in a repo with no test files at all; typecheck has already run by then.
+if (( ${#related[@]} )); then
+  pnpm exec vitest related --run --passWithNoTests=false "${related[@]}"
+fi
