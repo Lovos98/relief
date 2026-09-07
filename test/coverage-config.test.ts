@@ -15,7 +15,12 @@ const NOT_A_GLOB = new Set(['perFile', 'autoUpdate', '100', 'lines', 'statements
 /** The four metrics vitest gates on. A threshold missing any of them does not gate that metric. */
 const METRICS = ['lines', 'statements', 'functions', 'branches'] as const
 
-type CoverageConfig = { include?: string[]; exclude?: string[]; thresholds?: Record<string, unknown> }
+type CoverageConfig = {
+  enabled?: boolean
+  include?: string[]
+  exclude?: string[]
+  thresholds?: Record<string, unknown>
+}
 
 /** Read from the config rather than retyped here: a copy would drift from the thing it guards. */
 const coverage = config.test?.coverage as CoverageConfig | undefined
@@ -64,14 +69,32 @@ function gatesEveryMetric(value: unknown): boolean {
 }
 
 describe('coverage config', () => {
-  // A threshold over an empty coverage map reports 100% and passes: istanbul's percentage of a zero
-  // denominator is 100. So a typo'd key, a renamed folder or a narrowed `include` does not fail the
-  // build — it silently switches that gate off while the config still reads like a gate.
-  // Scope: the config file's static export. A CLI `--coverage.include=…` overrides the resolved config
-  // and never reaches this guard. Left uncovered on purpose — reading the resolved config would couple
-  // this to vitest's undocumented chunk internals, and a guard that breaks on a patch bump gets deleted.
-  // Every persistent route to an override here is a tracked file change, which review catches.
+  // A threshold over an empty coverage map passes, so a typo'd key, a renamed folder or a narrowed
+  // `include` switches that gate off while the config still reads like a gate. The mechanism is a
+  // string comparison, not a percentage: `createCoverageMap({}).getCoverageSummary()` yields
+  // `pct: "Unknown"` (istanbul-lib-coverage `blankSummary`), and `"Unknown" < threshold` is false.
+  // (`percent(0, 0) → 100` is a different path — it needs a file actually in the map.) Same outcome
+  // either way, which is why the guard checks for an empty *file set* rather than for a percentage.
+  //
+  // WHAT THIS GUARD DOES NOT COVER. It reads `coverage.enabled`, `include`, `exclude` and the
+  // threshold keys and values. Within those it is believed complete; outside them it is not, and the
+  // boundary is not `coverage`:
+  //   - `test.include` is appended to `coverage.exclude` at runtime, so widening it to `src/**/*.ts`
+  //     empties every map. Same file, one key over. Read here only to derive `notCovered`, never checked.
+  //   - `coverage.provider` and `reporter` change what reaches the map at all.
+  //   - A CLI `--coverage.include=…` overrides the resolved config; this reads the static export.
+  //   - The matchers genuinely disagree. `include` uses `pm.isMatch(absolute, glob, {contains: true})`,
+  //     thresholds use bare `pm(glob)` against `relative(root, file)`, and `globSync` here is a third
+  //     agreeing exactly with neither. Any claim of exhaustiveness would have to prove those three
+  //     agree, and they do not.
+  // Chasing those means coupling this file to vitest's undocumented internals, and a guard that
+  // breaks on a patch bump is a guard someone deletes. Stated rather than implied: this covers the
+  // routes reachable through the coverage fields it reads, which is smaller than "every config edit".
   it('as written in vite.config.ts, gates every glob it measures and measures every glob it gates', () => {
+    // The cheapest way to disarm everything below. Undefined is fine — CI turns coverage on with
+    // `--coverage`; an explicit `false` in the file would switch every gate off and pass silently.
+    expect(coverage?.enabled).not.toBe(false)
+
     // Both extractions above still find the config's globs, so neither assertion below is vacuous.
     expect(includeGlobs.length).toBeGreaterThan(0)
     expect(thresholdGlobs.length).toBeGreaterThan(0)
