@@ -14,11 +14,20 @@ done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx')
 
 pnpm typecheck
 
-# No `--` before the file list: vitest's parser treats everything after it as
-# non-positional, finds zero test files, and (with the flag below) exits 0 — a gate
-# that runs nothing and reports success.
+# Two halves of one guard, and neither works alone.
 #
-# --passWithNoTests: `vitest related` legitimately matches nothing when a staged file
-# has no test importing it. vite.config.ts sets passWithNoTests:false so an empty CI
-# run fails; here an empty result means "nothing to run", not "broken".
-pnpm exec vitest related --run --passWithNoTests "${staged[@]}"
+# `--passWithNoTests=false` makes "no test files found" fatal. It is not redundant with
+# vite.config.ts: in `related` mode vitest ignores the config value and exits 0 on an empty run,
+# measured. Without this flag a broken invocation passes silently — the first draft of this hook
+# put the files after `--`, vitest dropped them, ran nothing and exited 0.
+#
+# The canary is a test file, and `vitest related` selects a test file passed to it directly. It
+# keeps the run non-empty when genuinely nothing tests the staged files, which is a normal state
+# and must not fail. With it, an empty run can only mean our arguments never reached vitest.
+#
+# So: never drop the flag, and never put `--` before the file list.
+related=("${staged[@]}")
+canary=$(git ls-files '*.test.ts' | head -1)
+if [[ -n $canary ]]; then related+=("$canary"); fi
+
+pnpm exec vitest related --run --passWithNoTests=false "${related[@]}"
