@@ -397,14 +397,26 @@ compass-named tiles` test from `src/worker/handle.test.ts` moved coverage by exa
 
 ### A coverage glob that matches nothing passes silently
 
-An unmatched glob builds an empty coverage map, and a zero denominator reports as 100%, so the
-threshold passes. A typo in a glob key, a folder rename, or a narrowed `coverage.include` disables
-that gate with no warning anywhere in the output.
+A threshold over an empty coverage map passes. A typo in a glob key, a folder rename, or a narrowed
+`coverage.include` disables that gate with no warning anywhere in the output. Two different
+mechanisms produce that one behaviour: an empty map summarises as `pct: "Unknown"`
+(istanbul-lib-coverage `blankSummary`) and `"Unknown" < 100` is false — a string comparison, not a
+percentage — while a file that *is* in the map with a zero denominator takes the separate
+`percent(0, 0) → 100` path, which is the `.d.ts` case. Act on the behaviour; the guard checks for an
+empty file set rather than for a percentage precisely because both routes end in the same place.
 
-`test/coverage-config.test.ts` exists solely to catch this: it imports `vite.config.ts` and fails
-when an `include` glob matches no non-test source file, when a threshold glob matches nothing that
-`include` admits, or when an `include` glob has no threshold key at all — code that is measured but
-ungated, which is what adding `src/scene/**` to `include` and nothing else would buy you. It looks redundant against a green coverage run. It is not — do not delete it.
+`test/coverage-config.test.ts` exists to catch this. It reads every coverage field that can disarm a
+gate — `enabled`, `include`, `exclude`, and the threshold keys *and* values — and fails when an
+`include` glob matches no coverable source file, when a threshold glob matches nothing `include`
+admits, when an `include` glob has no threshold key at all (measured but ungated, which is what
+adding `src/scene/**` and nothing else would buy you), or when a threshold omits any of the four
+metrics or gives one a non-number vitest coerces away.
+
+It states its own boundary, and that boundary is not `coverage`: `test.include` (appended to
+`coverage.exclude` at runtime, so widening it empties every map), `provider`/`reporter`, CLI
+overrides, and three picomatch call sites that genuinely disagree are all named in the file as known
+and deliberately unchecked. Chasing them means coupling the guard to vitest internals, and a guard
+that breaks on a patch bump gets deleted. It looks redundant against a green coverage run. It is not — do not delete it.
 
 It guards **the config file's globs, not the effective config.** A command-line override —
 `pnpm vitest run --coverage --coverage.include='src/core/**'` — leaves the other two thresholds
