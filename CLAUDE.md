@@ -299,7 +299,7 @@ Sonnet and Haiku are not used. See §5 for the full roster.
 
 | tier | what runs | cost |
 | --- | --- | --- |
-| **commit** — `.githooks/pre-commit` | `pnpm typecheck`, then `vitest related --run` over the staged `.ts`/`.tsx` files plus one canary test file | ~3.5 s, of which ~2.4 s is `tsc` — which compiles the whole project whatever is staged. Zero when no `.ts`/`.tsx` is staged — a docs-only commit pays nothing |
+| **commit** — `.githooks/pre-commit` | `pnpm typecheck`, then `vitest related --run` over the staged `.ts`/`.tsx` files plus one canary test file | ~3.5 s, of which ~2.4 s is `tsc` — which compiles the whole project whatever is staged. Zero only when the commit touches no `.ts`/`.tsx` at all |
 | **push** | nothing | 0 s. There is no `pre-push` hook, on purpose |
 | **CI** — `.github/workflows/ci.yml` | typecheck, lint, `pnpm vitest run --coverage` (per-glob thresholds from `vite.config.ts`), Playwright on chromium **and** webkit | minutes, on someone else's machine |
 
@@ -323,6 +323,15 @@ Two things to know about the commit tier:
 - **`vitest related` resolves against the working tree, not the index.** A partially staged file is
   gated on what is on disk, not on what is being committed. Inherent to `related` and not worth
   engineering around, but it is the explanation for a surprising pass.
+- **A deletion counts as touching a file.** The early exit tests `--diff-filter=ACMRD`, so a commit
+  that only deletes `.ts` files still pays the typecheck — removing a module is the change most
+  likely to break `tsc` across every remaining importer. The vitest list stays `ACMR`: there is no
+  deleted file left to relate tests to.
+- **Every path handed to vitest is checked to exist first.** `vitest related` ignores a path it
+  cannot resolve, in silence, and the canary would then carry the run to a green exit having tested
+  none of the staged files. The list is read with `core.quotePath=false` so a non-ASCII filename
+  arrives literally instead of `"src/core/h\303\251llo.ts"`, and anything still missing from disk
+  fails the commit loudly.
 
 ### Two commit gates exist, and they overlap
 
