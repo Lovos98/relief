@@ -22,7 +22,8 @@ export function prepare(input: Raster, p: ReliefParams): Prepared {
  * ignores out-of-range writes instead of growing, so the sink checks the count both ways itself:
  * `push` rejects the quad past the counted total (an undercount would silently drop faces), and
  * `finish` — the only way to the buffers — rejects a total that was never filled (an overcount
- * would leave zeroed vertices, degenerate triangles at the origin). Every quad gets four fresh
+ * would leave zeroed vertices, degenerate triangles at the origin) and a count of zero, the one
+ * mismatch equality cannot see. Every quad gets four fresh
  * vertices (flat shading, unshared edges for the closedness check). Each emitter writes its
  * vertices in the CCW order for its outward normal; nothing is flipped at run time.
  */
@@ -39,6 +40,7 @@ export class Sink {
   get count() { return this.v / 4 }
   /** The only way out: an emitter whose count and fill disagree cannot reach the buffers. `label` names it in the error. */
   finish(label: string): { positions: Float32Array; indices: Uint32Array; uvs: Float32Array } {
+    if (this.quads === 0) throw new Error(`${label}: nothing to emit`)   // 0 === 0 is the one mismatch the check below cannot see
     if (this.count !== this.quads) throw new Error(`${label}: counted ${this.quads} quads, emitted ${this.count}`)
     return { positions: this.pos, indices: this.idx, uvs: this.uv }
   }

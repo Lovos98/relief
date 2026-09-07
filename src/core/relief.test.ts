@@ -37,7 +37,14 @@ describe('Sink', () => {
   it('refuses to hand out the buffers when fewer quads were emitted than counted', () => {
     const s = new Sink(2)
     s.bottom(0, 1, 0, 1)
-    expect(() => s.finish('columns')).toThrowError('columns: counted 2 quads, emitted 1')
+    // 'surface', not 'columns': the label is the emitter's name, and the next generator is the first
+    // caller whose message depends on it being interpolated rather than assumed.
+    expect(() => s.finish('surface')).toThrowError('surface: counted 2 quads, emitted 1')
+  })
+  /** 0 === 0 is the one wrong answer the count check validates, so an emitter that counted nothing
+   *  would get three empty buffers and export an empty STL. Nothing counts zero quads on purpose. */
+  it('refuses a sink that counted nothing', () => {
+    expect(() => new Sink(0).finish('surface')).toThrowError('surface: nothing to emit')
   })
 })
 
@@ -88,7 +95,8 @@ describe('buildRelief (columns)', () => {
    * Cell (0,1) reads past the plateaus array: its level is NaN, which poisons the count. The fill pass then
    * emits 7 quads — 2 tops, 2 bottoms, and from cell (0,0) its south, west and north boundary walls;
    * every wall of the NaN cell has NaN loop bounds and emits nothing — into a Sink sized from NaN,
-   * whose own guard (`v + 4 > NaN`) is false for every quad. Only this final check catches it.
+   * whose push guard (`v + 4 > NaN`) is false for every quad. `Sink.finish` is what catches it, on
+   * the way out, and it is the same guard the overcount test above drives directly.
    */
   it('rejects a Prepared whose plateaus are shorter than its raster', () => {
     const prep: Prepared = { raster: raster(2, 1, () => 0), plateaus: new Uint16Array([0]), hMin: 0, hMax: 0, plateauCount: 1 }
