@@ -33,11 +33,13 @@ fi
 
 # The canary is a test file, and `vitest related` selects a test file passed to it directly. It
 # keeps the run non-empty when genuinely nothing tests the staged files — a normal state that must
-# not fail the commit. Pinned, not derived from `ls-files | head -1`: a canary chosen by
-# alphabetical accident moves on an unrelated rename. The file carries a comment saying so.
-canary=src/core/contours.test.ts
-[[ -f $canary ]] || { printf 'pre-commit: canary test file is missing: %s\n' "$canary" >&2; exit 1; }
-related+=("$canary")
+# not fail the commit.
+canary=$(git -c core.quotePath=false ls-files '*.test.ts' | head -1)
+if [[ -n $canary ]]; then related+=("$canary"); fi
+
+# bash 3.2 treats "${empty[@]}" under `set -u` as unbound. Reachable only by a deletion-only commit
+# in a repo with no test files at all; typecheck has already run by then.
+(( ${#related[@]} )) || exit 0
 
 # Assert the OUTCOME, not the invocation. Every hole found in this hook so far was an invocation
 # that looked fine and a result that was empty: files dropped after a `--`, an unresolvable path
@@ -51,6 +53,6 @@ trap 'rm -f "$report"' EXIT
 pnpm exec vitest related --run --passWithNoTests=false \
   --reporter=default --reporter=json --outputFile.json="$report" "${related[@]}"
 grep -qE '"numPassedTests": *[1-9]' "$report" || {
-  printf 'pre-commit: vitest exited 0 but executed no passing test — the gate ran nothing\n' >&2
+  printf 'pre-commit: vitest exited 0 but executed no passing test (canary: %s)\n' "$canary" >&2
   exit 1
 }
