@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Commit-time gate: seconds, not minutes. Typecheck, plus only the tests related to
+# the staged files. The full suite belongs to CI — see CLAUDE.md "Gate tiers".
+# Activate with:  git config core.hooksPath .githooks
+set -euo pipefail
+
+staged=()
+while IFS= read -r file; do
+  staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx')
+
+# A docs-only commit must not pay for a typecheck.
+(( ${#staged[@]} )) || exit 0
+
+pnpm typecheck
+
+# No `--` before the file list: vitest's parser treats everything after it as
+# non-positional, finds zero test files, and (with the flag below) exits 0 — a gate
+# that runs nothing and reports success.
+#
+# --passWithNoTests: `vitest related` legitimately matches nothing when a staged file
+# has no test importing it. vite.config.ts sets passWithNoTests:false so an empty CI
+# run fails; here an empty result means "nothing to run", not "broken".
+pnpm exec vitest related --run --passWithNoTests "${staged[@]}"
