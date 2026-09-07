@@ -39,6 +39,50 @@ test('[§5 UC10] the URL carries the change after the debounce and reloading it 
   await expect(page.locator('#step')).toHaveValue('20')
 })
 
+test('[§7.1] sigma smooths before quantising: one rebuild per change, a new plateau count, and the toggle restores the default σ', async ({ relief, page }) => {
+  /** A 7 m step, not the default 10: at 10 m this fixture's plateau count only moves at σ = 10, the clamp
+   *  maximum — a value a bug that clamped every input would produce too. At 7 m an interior σ = 5 is enough. */
+  const q = `${Q}&step=7`
+  await relief.open(q)
+  const sharp = expectedFor(q)                              // σ 1.5, the default
+  const blurred = expectedFor(`${q}&smooth=5`)              // σ 5 flattens the extremes into fewer plateaus
+  /** The oracle runs `src/core` over the fixtures, so it would agree with a wrong answer as readily as a
+   *  right one. Freezing what it produced today makes a core change that moves these fail here instead of
+   *  moving the expectation with it — and the counts differing is what makes the assertions below falsifiable.
+   *  Regenerate by calling `expectedFor` on the same two queries. */
+  expect([sharp.hMin, sharp.hMax, sharp.plateauCount], 'fixture at σ 1.5').toEqual([11, 100, 13])
+  expect([blurred.hMin, blurred.hMax, blurred.plateauCount], 'fixture at σ 5').toEqual([11, 100, 12])
+  const requests = relief.tiles.requests.length
+  const { builds } = await relief.probe()
+
+  await relief.tab('Relief')
+  const sigma = page.locator('#sigma')
+  await expect(sigma).toHaveValue('1.5')
+  await relief.setStepper('sigma', 5)
+  // The range is the raster's, read before the blur (store/terrain.ts), so only the plateau count moves.
+  await expect(relief.overlay).toContainText(`${sharp.hMin} – ${sharp.hMax} m · ${blurred.plateauCount} plateaus`)
+  // Derived height: base 3 mm + (12 − 1) plate steps × 5 mm.
+  await expect(relief.panel.getByText(`${blurred.plateauCount} · 58.0 mm high`)).toBeVisible()
+  await expect.poll(() => new URL(page.url()).searchParams.get('smooth'), { timeout: 2_000 }).toBe('5')
+  expect((await relief.probe()).builds).toBe(builds + 1)
+
+  // Off is σ = 0, not a separate flag: the raster is quantised raw, so the unsmoothed count comes back.
+  await page.getByRole('switch', { name: 'smoothing' }).click()
+  await expect(relief.overlay).toContainText(`· ${sharp.plateauCount} plateaus`)
+  await expect(relief.panel.getByText(`${sharp.plateauCount} · 63.0 mm high`)).toBeVisible()
+  await expect(sigma).toBeDisabled()
+  await expect.poll(() => new URL(page.url()).searchParams.get('smooth'), { timeout: 2_000 }).toBe('0')
+  expect((await relief.probe()).builds).toBe(builds + 2)
+
+  // Back on restores DEFAULTS.relief.smoothSigma exactly — not "the last σ", not "some non-zero σ".
+  await page.getByRole('switch', { name: 'smoothing' }).click()
+  await expect(sigma).toHaveValue('1.5')
+  await expect.poll(() => new URL(page.url()).searchParams.get('smooth'), { timeout: 2_000 }).toBe('1.5')
+  await page.waitForTimeout(500)
+  expect((await relief.probe()).builds).toBe(builds + 3)
+  expect(relief.tiles.requests.length, 'smoothing rebuilds from the cached raster').toBe(requests)
+})
+
 test('[§5 UC12] size is clamped to 1–25 km on load, visible in the overlay and the stepper', async ({ relief, page }) => {
   await relief.goto('?size=99&foot=100')
   await expect(relief.overlay).toContainText('25 × 25 km')
