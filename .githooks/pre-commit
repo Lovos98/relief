@@ -6,44 +6,53 @@ set -euo pipefail
 
 # core.quotePath=false: git otherwise emits non-ASCII paths escaped and quoted, which
 # `vitest related` cannot resolve — and an unresolvable path is ignored silently.
+# Assigned to a variable, never read through <(…): a git failure inside process
+# substitution is invisible to `set -e` and yields an empty list, i.e. a hook that passes.
 staged() {
-  git -c core.quotePath=false diff --cached --name-only --diff-filter="$1" -- '*.ts' '*.tsx'
+  git -c core.quotePath=false diff --cached --name-only --diff-filter="$1" \
+    -- '*.ts' '*.tsx' '*.mts' '*.cts'
 }
 
 # Deletions count here but not below. Removing a module is the change most likely to break `tsc`
 # across the project, and it must not slip through as if it were a docs-only commit.
-touched=()
-while IFS= read -r f; do touched+=("$f"); done < <(staged ACMRD)
-(( ${#touched[@]} )) || exit 0
+touched=$(staged ACMRD)
+[[ -n $touched ]] || exit 0
 
 pnpm typecheck
 
 # ACMR, so every path exists on disk. One that does not means it did not survive transport, and
-# `vitest related` skips an unresolvable path in silence — the canary would then carry the run to
-# a green exit having tested none of the staged files. Fail instead.
+# `vitest related` skips an unresolvable path in silence.
 related=()
-while IFS= read -r f; do
-  [[ -e $f ]] || { printf 'pre-commit: staged path did not reach vitest intact: %s\n' "$f" >&2; exit 1; }
-  related+=("$f")
-done < <(staged ACMR)
+files=$(staged ACMR)
+if [[ -n $files ]]; then
+  while IFS= read -r f; do
+    [[ -f $f ]] || { printf 'pre-commit: staged path did not reach vitest intact: %s\n' "$f" >&2; exit 1; }
+    related+=("$f")
+  done <<< "$files"
+fi
 
-# Two halves of one guard, and neither works alone.
-#
-# `--passWithNoTests=false` makes "no test files found" fatal. It is not redundant with
-# vite.config.ts: in `related` mode vitest ignores the config value and exits 0 on an empty run,
-# measured. Without this flag a broken invocation passes silently — the first draft of this hook
-# put the files after `--`, vitest dropped them, ran nothing and exited 0.
-#
 # The canary is a test file, and `vitest related` selects a test file passed to it directly. It
-# keeps the run non-empty when genuinely nothing tests the staged files, which is a normal state
-# and must not fail. With it, an empty run can only mean our arguments never reached vitest.
-#
-# So: never drop the flag, and never put `--` before the file list.
+# keeps the run non-empty when genuinely nothing tests the staged files — a normal state that must
+# not fail the commit.
 canary=$(git -c core.quotePath=false ls-files '*.test.ts' | head -1)
 if [[ -n $canary ]]; then related+=("$canary"); fi
 
 # bash 3.2 treats "${empty[@]}" under `set -u` as unbound. Reachable only by a deletion-only commit
 # in a repo with no test files at all; typecheck has already run by then.
-if (( ${#related[@]} )); then
-  pnpm exec vitest related --run --passWithNoTests=false "${related[@]}"
-fi
+(( ${#related[@]} )) || exit 0
+
+# Assert the OUTCOME, not the invocation. Every hole found in this hook so far was an invocation
+# that looked fine and a result that was empty: files dropped after a `--`, an unresolvable path
+# skipped in silence, a `describe.skip` on the canary. `--passWithNoTests=false` only catches "no
+# files selected"; a run can select five files and execute nothing. `numPassedTests` is the one
+# number that is non-zero exactly when tests actually ran and passed.
+# Two reporters on purpose: `default` keeps vitest's own failure output on the developer's screen,
+# `json` is what this check reads.
+report=$(mktemp)
+trap 'rm -f "$report"' EXIT
+pnpm exec vitest related --run --passWithNoTests=false \
+  --reporter=default --reporter=json --outputFile.json="$report" "${related[@]}"
+grep -qE '"numPassedTests": *[1-9]' "$report" || {
+  printf 'pre-commit: vitest exited 0 but executed no passing test — the gate ran nothing\n' >&2
+  exit 1
+}
