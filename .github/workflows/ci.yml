@@ -20,7 +20,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm test
+      # Not `pnpm test`: that script is plain `vitest run`, which collects no coverage, so the
+      # per-glob thresholds in vite.config.ts would never be evaluated and could never fail the build.
+      - run: pnpm vitest run --coverage
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm e2e
         env:
