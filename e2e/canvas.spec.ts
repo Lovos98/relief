@@ -23,23 +23,27 @@ const WINDOW = { width: 800, height: 600 }
 /** The only record of the measured ratios on a CI run — an assertion prints its threshold, never its margin. */
 const log = (what: string, value: number) => console.log(`[canvas] ${what}`, value)
 
-test('[§6] the canvas shows the relief; drag orbits, scroll zooms, R returns to the home view', async ({ relief, page }) => {
+test('[§6] the canvas shows the relief; right-drag orbits, scroll zooms, R returns to the home view', async ({ relief, page }) => {
   test.setTimeout(900_000)
   await page.setViewportSize(WINDOW)
   await relief.open(Q)
   const clip = (await page.locator('canvas').boundingBox())!
   const home = await settled(page, clip)
+  const before = new URL(page.url()).searchParams
   log('non-background', nonBackgroundRatio(home))
   expect(nonBackgroundRatio(home), 'not a blank frame').toBeGreaterThan(0.05)
 
+  /** Right button, because that is the one that orbits: §6 gives the left button to DragRegion, which pans the
+   *  region and commits a new centre 300 ms after release. `r` resets the camera and not the region (IsoCamera),
+   *  so a left-drag here would move the relief out from under `home` and no reset could ever bring it back. */
   const cx = clip.x + clip.width / 2, cy = clip.y + clip.height / 2
   await page.mouse.move(cx, cy)
-  await page.mouse.down()
+  await page.mouse.down({ button: 'right' })
   await page.mouse.move(cx + 200, cy + 60, { steps: 12 })
-  await page.mouse.up()
+  await page.mouse.up({ button: 'right' })
   const orbited = await settled(page, clip)
-  log('drag diff', diffRatio(home, orbited))
-  expect(diffRatio(home, orbited), 'drag changed the view').toBeGreaterThan(0.02)
+  log('orbit diff', diffRatio(home, orbited))
+  expect(diffRatio(home, orbited), 'the orbit changed the view').toBeGreaterThan(0.02)
 
   await page.mouse.move(cx, cy)
   await page.mouse.wheel(0, -600)
@@ -49,6 +53,10 @@ test('[§6] the canvas shows the relief; drag orbits, scroll zooms, R returns to
 
   await page.keyboard.press('r')
   const reset = await settled(page, clip)
+  /** `home` is only the right target while the region has not moved — the premise that rotted when the left button
+   *  became a pan. Pinned here so a future remap fails by name instead of as an unexplained pixel diff. */
+  const after = new URL(page.url()).searchParams
+  expect([after.get('lat'), after.get('lon')], 'nothing above moved the region').toEqual([before.get('lat'), before.get('lon')])
   log('reset diff', diffRatio(home, reset))
   expect(diffRatio(home, reset), 'R restores the home frame').toBeLessThan(0.005)
 })
