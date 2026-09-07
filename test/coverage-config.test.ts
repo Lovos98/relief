@@ -22,8 +22,19 @@ const includeGlobs = coverage?.include ?? []
 const thresholdGlobs = Object.keys(coverage?.thresholds ?? {}).filter((key) => !NOT_A_GLOB.has(key))
 
 /**
- * Only files vitest's default `coverage.exclude` keeps — so neither `*.test.ts` nor `*.d.ts`. A glob
- * matching nothing but those yields an empty coverage map just as a glob matching nothing at all does.
+ * Only files that can carry coverage, for two different reasons — a glob matching nothing but these
+ * yields an empty coverage map just as a glob matching nothing at all does.
+ *
+ * `*.test.ts`: vitest's default `coverage.exclude` is `[]`; test files are excluded because
+ * `test.include` is appended to it at runtime (`vitest/dist/chunks/coverage.*.js`, "Add hard-coded
+ * default coverage exclusions"), so they never reach the map.
+ *
+ * `*.d.ts`: excluded by vitest nowhere at all. It enters the map via `getUntestedFiles` and
+ * transforms to zero statements, so a declaration-only glob would gate an empty map — same vacuous
+ * outcome, different mechanism.
+ *
+ * Errs strict on `.js`/`.mjs`, which `include` would admit: known, and no gap for this config, whose
+ * globs cover TypeScript only.
  */
 function sourcesMatching(glob: string): string[] {
   return globSync(glob, { cwd: ROOT }).filter(
