@@ -36,7 +36,7 @@ paths:
 ## Coverage and gates
 
 - **No component unit tests.** Spec §8 makes Playwright the UI test; `vite.config.ts` runs Vitest in a node environment and collects `.test.ts` only. A `.test.tsx` file would be silently uncollected — never red, never green. Logic worth unit-testing belongs in `src/core/` or `src/store/`.
-- `core/` coverage target: **90 % lines** (`vite.config.ts` enforces the threshold). UI coverage is not measured — the E2E run is the UI test.
+- Coverage thresholds, enforced per glob by `vite.config.ts`: `src/core/**` at **100 %** on statements, branches, functions and lines; `src/store/**` and `src/worker/**` at **95 %** on all four. UI coverage is not measured — the E2E run is the UI test.
 - Pre-commit hook runs: `tsc`, ESLint on staged files, the unit suite.
 - Pre-merge: the full suite including E2E.
 
