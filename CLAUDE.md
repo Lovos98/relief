@@ -423,7 +423,7 @@ that breaks on a patch bump gets deleted. It looks redundant against a green cov
 
 It guards **the config file's globs, not the effective config.** A command-line override —
 `pnpm vitest run --coverage --coverage.include='src/core/**'` — leaves the other two thresholds
-measuring an empty set, and therefore reporting 100% and passing, while the guard still reports a
-pass because it reads the file's static export and vitest gates on the resolved config. Accepted, not overlooked: reading vitest's resolved config would
+measuring an empty set, which passes for the reason above, while the guard still reports a pass
+because it reads the file's static export and vitest gates on the resolved config. Accepted, not overlooked: reading vitest's resolved config would
 couple the guard to undocumented internals, and every persistent route to an override in this repo
 is a tracked file change that gets reviewed.
