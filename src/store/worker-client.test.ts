@@ -15,8 +15,10 @@ class StubWorker {
   onerror: ((e: { message: string }) => void) | null = null
   onmessageerror: (() => void) | null = null
   readonly sent: Sent[] = []
+  terminated = false
   constructor(readonly url: unknown, readonly options: unknown) { StubWorker.made.push(this) }
   postMessage(req: Sent) { this.sent.push(req) }
+  terminate() { this.terminated = true }
   reply(msg: WorkerMessage) { this.onmessage!({ data: msg }) }
 }
 
@@ -151,20 +153,79 @@ describe('worker-client ask()', () => {
     await expect(b).rejects.toThrow('The relief worker sent a message that could not be read.')
   })
 
-  /** `failAll` clears the map: a reply arriving after the failure has nobody to settle, and the
-   *  next ask must still get through on the same worker. */
+  /** `failAll` clears the map, so a reply arriving after the failure has nobody to settle, and the
+   *  next ask must still get through — on a *fresh* worker, since the old one is retired. */
   it('accepts a new ask after a failure and ignores the late reply to the old one', async () => {
     const { ask } = await freshClient()
     const dead = ask(build)
-    const w = StubWorker.made[0]!
-    w.onerror!({ message: 'boom' })
+    const first = StubWorker.made[0]!
+    first.onerror!({ message: 'boom' })
     await expect(dead).rejects.toThrow('boom')
 
-    expect(() => w.reply(exported(1))).not.toThrow()
+    expect(() => first.reply(exported(1))).not.toThrow()
     const next = ask(build)
-    expect(w.sent.map((s) => s.id)).toEqual([1, 2])
+    const fresh = StubWorker.made[1]!
+    expect(fresh.sent.map((s) => s.id)).toEqual([2])
     const done = exported(2)
-    w.reply(done)
+    fresh.reply(done)
     await expect(next).resolves.toBe(done)
+  })
+
+  /** The failure that matters is the worker script failing to load: that worker will never answer
+   *  anything again. Reused, every later ask sits unresolved — no reply, no rejection, `building`
+   *  stuck true and a dimmed canvas with nothing to report and nothing to retry. A hang is a worse
+   *  failure than an error, so the dead worker is terminated and the next ask builds a new one. */
+  it('retires the failed worker so the next ask settles instead of hanging', async () => {
+    const { ask } = await freshClient()
+    const dead = ask(build)
+    const first = StubWorker.made[0]!
+    first.onerror!({ message: 'script load failed' })
+    await expect(dead).rejects.toThrow('script load failed')
+    expect(first.terminated).toBe(true)
+
+    const next = ask(build)
+    expect(StubWorker.made).toHaveLength(2)
+    expect(first.sent.map((s) => s.id)).toEqual([1])
+    expect(StubWorker.made[1]!.sent.map((s) => s.id)).toEqual([2])
+
+    /** The script is still broken, so the replacement fails too — and the caller is told, which is
+     *  the whole point: failing repeatedly and loudly beats failing once and silently. */
+    StubWorker.made[1]!.onerror!({ message: 'script load failed' })
+    await expect(next).rejects.toThrow('script load failed')
+  })
+
+  /** An unreadable message does not kill the worker thread, but the same reasoning applies: the
+   *  client cannot tell which kind of failure it got, and retiring costs one module load. */
+  it('retires the worker after an unreadable message too', async () => {
+    const { ask } = await freshClient()
+    const dead = ask(build)
+    const first = StubWorker.made[0]!
+    first.onmessageerror!()
+    await expect(dead).rejects.toThrow('could not be read')
+    expect(first.terminated).toBe(true)
+  })
+
+  /** `terminate()` stops the events, but a stale one already queued would otherwise retire whoever
+   *  holds the slot now — reintroducing the same hang through a narrower door. */
+  it('lets a retired worker fail again without taking its replacement down', async () => {
+    const { ask } = await freshClient()
+    const dead = ask(build)
+    const first = StubWorker.made[0]!
+    first.onerror!({ message: 'boom' })
+    await expect(dead).rejects.toThrow('boom')
+
+    const settled = ask(build)
+    const fresh = StubWorker.made[1]!
+    fresh.reply(exported(2))
+    await settled
+
+    first.onerror!({ message: 'boom again' })
+    expect(fresh.terminated).toBe(false)
+
+    const after = ask(build)
+    expect(StubWorker.made).toHaveLength(2)
+    const done = exported(3)
+    fresh.reply(done)
+    await expect(after).resolves.toBe(done)
   })
 })

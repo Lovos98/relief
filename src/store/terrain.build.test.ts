@@ -22,6 +22,7 @@ class StubWorker {
   onerror: ((e: { message: string }) => void) | null = null
   onmessageerror: (() => void) | null = null
   readonly sent: WorkerRequest[] = []
+  terminated = false
   private readonly queued: WorkerRequest[] = []
   /** Set to make the next post throw this value — the only way a rejection reaches `ask`'s caller
    *  as something other than an `Error`, since `failAll` always constructs one. */
@@ -42,6 +43,7 @@ class StubWorker {
   deliver(msg: WorkerMessage) { this.onmessage!({ data: msg }) }
   /** A worker-level failure kills everything in flight: nothing still queued will ever be answered. */
   fail(message: string) { this.queued.length = 0; this.onerror!({ message }) }
+  terminate() { this.terminated = true }
   /** One worker serves the whole file — `worker-client` caches it — so each test starts from an
    *  empty log and empty queue and its request counts are its own. */
   reset() { this.sent.length = 0; this.queued.length = 0; this.throwOnPost = null }
@@ -143,7 +145,8 @@ describe('useTerrain.rebuild', () => {
   it('reports a failed build beside the still-usable terrain, and lets the same inputs be retried', async () => {
     const raster = readyWith(ramp())
     useTerrain.getState().rebuild()
-    w().fail('the relief worker failed')
+    const failed = w()
+    failed.fail('the relief worker failed')
     await settle()
 
     expect(useTerrain.getState().building).toBe(false)
@@ -154,7 +157,10 @@ describe('useTerrain.rebuild', () => {
     if (t.status === 'ready') expect(t.raster).toBe(raster)
 
     useTerrain.getState().rebuild()
-    expect(w().sent).toHaveLength(2)
+    /** The failed worker was retired, so the retry goes to a fresh one carrying only this build. */
+    expect(failed.terminated).toBe(true)
+    expect(w()).not.toBe(failed)
+    expect(w().sent).toHaveLength(1)
     w().flush()
     await settle()
     expect(useTerrain.getState().geometry?.plateauCount).toBe(16)
