@@ -312,14 +312,17 @@ git config core.hooksPath .githooks
 A hook nobody activates is not a gate. `core.hooksPath` is local config, not a tracked file, so a
 fresh clone or a new worktree has no commit gate until someone runs that line.
 
-Two caveats on the commit tier:
+Two things to know about the commit tier:
 
-- `vitest related` resolves tests against the **working tree**, not the index. A partially staged
-  file is gated on what is on disk, not on what is being committed.
-- If `vitest related` matches no test file the hook passes (`--passWithNoTests`), because a staged
-  file with no test importing it is a normal state, not a failure. The cost is that a future change
-  which breaks the argument handling — passing the file list after a `--`, for instance, which
-  vitest silently drops — would turn the whole step into a no-op that reports success.
+- **It cannot pass while having run no tests.** `vitest related` ignores the config's
+  `passWithNoTests: false` and exits 0 on an empty run, so the hook passes `--passWithNoTests=false`
+  explicitly *and* appends one existing test file as a canary. The canary covers the legitimate
+  empty case — a staged file that nothing tests — and the flag turns every *other* empty run into a
+  failure, which is the case where the arguments never reached vitest at all. Both halves are load
+  bearing; removing either restores a gate that reports success after running nothing.
+- **`vitest related` resolves against the working tree, not the index.** A partially staged file is
+  gated on what is on disk, not on what is being committed. Inherent to `related` and not worth
+  engineering around, but it is the explanation for a surprising pass.
 
 ### Two commit gates exist, and they overlap
 
@@ -332,10 +335,28 @@ This is not a mistake; both are live and they run on different triggers.
 | runs | `tsc` + related tests for the staged files | `tsc` + ESLint on staged files + the **full** Vitest suite |
 | bypass | `git commit --no-verify` | the gitignored `.tdd-red-commit` sentinel, which skips the Vitest step only |
 
-A Claude-made commit in an activated clone therefore pays typecheck twice, plus the related tests,
-plus the full suite. Under parallel agents that cost is per commit attempt, per agent. The
-duplication is deliberate for now: the Claude hook is the user's harness configuration, and the git
+Measured 2026-09-07: a `git commit` from a Claude session in an activated clone costs **~7–9 s** —
+`tsc` (~2.4 s) + ESLint + the full Vitest suite (~1.5 s) from the Claude hook, then `tsc` again
+(~2.4 s) + related tests (~0.2 s) from this one. **The duplicated part is entirely the typecheck.**
+Narrowing the test selection reclaims none of it. Under parallel agents that cost is per commit
+attempt, per agent.
+
+The duplication stands for now: the Claude hook is the user's harness configuration, and the git
 hook is the portable tier that catches every commit the Claude hook never sees.
+
+### The commit tier is fast because this repo is small, not because the gate is selective
+
+Measured 2026-09-07: `pnpm typecheck` **2.41 s** · full unit suite, 27 files / 182 tests **1.49 s** ·
+`vitest related` for one core file **0.16 s** · the whole hook **3.2–3.6 s**.
+
+The full suite is cheaper than the typecheck. `tsc` is about 75% of the gate and is not selective at
+all — it compiles the whole project whatever is staged. So selecting related tests saves roughly
+1.3 s today, and a commit hook running the entire suite would be just as fast.
+
+Keep the selectivity anyway. It is the half that survives growth: the next geometry work runs at
+594², the suite will not stay at 1.49 s, and `related` stays near 0.16 s whatever the suite does. Do
+not "simplify" this hook to the full suite on the strength of today's numbers — they are a fact
+about the repo's size, not about the design.
 
 ### The coverage thresholds gate reachability, not assertion strength
 
