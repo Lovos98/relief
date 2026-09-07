@@ -1,3 +1,4 @@
+import { metersToLonLat } from '../src/core/geo'
 import { expect, test } from './helpers/app'
 import { expectedFor, placeFixture } from './helpers/expected'
 
@@ -63,10 +64,27 @@ test('[§5 UC3] dragging the square on the mini-map moves the centre on release 
   expect(relief.tiles.requests.length, 'no load during the drag').toBe(requests)
   await page.mouse.up()
 
+  expect(before.get('lat'), 'the URL carries the centre').not.toBeNull()
+  expect(before.get('lon'), 'the URL carries the centre').not.toBeNull()
   await expect.poll(() => new URL(page.url()).searchParams.get('lon')).not.toBe(before.get('lon'))
   const after = new URL(page.url()).searchParams
   expect(Number(after.get('lon'))).toBeGreaterThan(Number(before.get('lon'))) // dragged east
   expect(Number(after.get('lat'))).toBeLessThan(Number(before.get('lat'))) // and south
+
+  /** Direction alone is green for ANY magnitude — a scale bug in the drag moves the centre the right way and
+   *  passes every other assertion here. Unlike the 3D camera, which drag.spec has to bound loosely because
+   *  pixels-to-millimetres is the camera's zoom, the mini-map's magnitude is derivable: `RegionSquare` moves the
+   *  centre by the pointer's own lat/lng delta, and at rot 0 the polygon's bounding box spans exactly one region
+   *  width — so a 40 px drag must move the centre 40 / box.width of one. The ±20 % window absorbs the 2 px
+   *  stroke the bounding box includes and the region does not (`weight: 2` in MiniMap.tsx, ~1.7 % here); it is
+   *  not a licence for a scale factor. `widthDeg` comes from the app's own `metersToLonLat`, so a projection
+   *  change moves the yardstick with the value it judges — drag.spec's construction, one file over. */
+  const lon0 = Number(before.get('lon'))
+  const widthDeg = Math.abs(metersToLonLat(Number(before.get('lat')), lon0, Number(after.get('size')) * 1000, 0).lon - lon0)
+  const expected = (40 / box.width) * widthDeg
+  const dLon = Math.abs(Number(after.get('lon')) - lon0)
+  expect(dLon, 'a 40 px drag moves 40 px worth of region, not a province').toBeLessThan(1.2 * expected)
+  expect(dLon, 'and not a fraction of that either').toBeGreaterThan(0.8 * expected)
   // The released centre decides the box, so the tile count comes from the oracle over that centre — a
   // literal 9 would be a guess about where the shifted box falls between tiles.
   const e = expectedFor(`${Q}&lat=${after.get('lat')}&lon=${after.get('lon')}`)

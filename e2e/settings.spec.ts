@@ -22,8 +22,9 @@ test('[§5 UC6] changing the step rebuilds from the cached raster: new plateau c
   // UC6's E2E claim is zero tile requests plus exactly one build. Latency is `pnpm bench`'s job.
   expect(relief.tiles.requests.length, 'UC6: no refetch').toBe(requests)
   expect((await relief.probe()).builds).toBe(builds + 1)
-  // Anchored: an unanchored `9 · ` also matches a "19 · " cell.
-  await expect(relief.panel.getByText(new RegExp(`^${after.plateauCount} · `))).toBeVisible()
+  /** Anchored: an unanchored `5 · ` also matches a "15 · " cell. The height beside the count is pinned with it —
+   *  base 3 mm + (5 − 1) × 5 mm plates = 23.0 — because the count alone stays green for any total height. */
+  await expect(relief.panel.getByText(new RegExp(`^${after.plateauCount} · 23\\.0 mm high$`))).toBeVisible()
 })
 
 test('[§5 UC10] the URL carries the change after the debounce and reloading it reproduces the state', async ({ relief, page }) => {
