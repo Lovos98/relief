@@ -32,6 +32,17 @@ const thresholdGlobs = Object.keys(coverage?.thresholds ?? {}).filter((key) => !
 const matching = (glob: string): string[] => globSync(glob, { cwd: ROOT })
 
 /**
+ * A bare directory path is the shape most people write in `exclude`, and vitest honours it — it
+ * matches with picomatch `{ contains: true }`, so `'src/core'` swallows `src/core/a.ts`. `globSync`
+ * returns only the directory itself, so the contents have to be pulled in explicitly.
+ *
+ * Does NOT reproduce `contains: true` in general: a bare `'core'` excludes `src/core/a.ts` in vitest
+ * and is invisible here. Replicating that needs picomatch, which does not resolve under this pnpm
+ * layout, and vendoring the semantics is the coupling to vitest internals declined elsewhere in this file.
+ */
+const expand = (glob: string): string[] => [...matching(glob), ...matching(`${glob}/**`)]
+
+/**
  * Files that never reach the coverage map, derived from the config rather than assumed:
  *
  * - `test.include` is appended to `coverage.exclude` at runtime (`vitest/dist/chunks/coverage.*.js`,
@@ -39,7 +50,7 @@ const matching = (glob: string): string[] => globSync(glob, { cwd: ROOT })
  *   hardcoded `*.test.ts`, which would disagree with the config the day someone renames to `*.spec.ts`.
  * - `coverage.exclude` subtracts *after* `include` admits, so it can empty a glob on its own.
  */
-const notCovered = new Set([...(config.test?.include ?? []), ...(coverage?.exclude ?? [])].flatMap(matching))
+const notCovered = new Set([...(config.test?.include ?? []), ...(coverage?.exclude ?? [])].flatMap(expand))
 
 /**
  * Only files that can carry coverage — a glob matching nothing but these yields an empty coverage
@@ -59,8 +70,12 @@ function sourcesMatching(glob: string): string[] {
 /**
  * `resolveGlobThresholds` coerces every non-number to `undefined`, and `checkThresholds` skips a glob
  * whose four metrics are all undefined — so `{}`, `{ lines: '100' }` and `{ lines: 0 }` gate nothing,
- * and `{ lines: 100 }` alone silently leaves the other three ungated. The `{ 100: true }` shorthand is
- * valid vitest but deliberately not accepted here: this config spells its metrics out.
+ * and `{ lines: 100 }` alone silently leaves the other three ungated.
+ *
+ * Two forms are valid vitest and rejected here anyway, both deliberate: the `{ 100: true }` shorthand,
+ * and a NEGATIVE threshold, which vitest reads as a max-uncovered count rather than a percentage
+ * (`coverage.DM_a_rWm.js:872`). This config spells out four positive percentages; a reader who wants
+ * either form has to change this line, which is the point.
  */
 function gatesEveryMetric(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false
@@ -77,8 +92,9 @@ describe('coverage config', () => {
   // either way, which is why the guard checks for an empty *file set* rather than for a percentage.
   //
   // WHAT THIS GUARD DOES NOT COVER. It reads `coverage.enabled`, `include`, `exclude` and the
-  // threshold keys and values. Within those it is believed complete; outside them it is not, and the
-  // boundary is not `coverage`:
+  // threshold keys and values. It is not complete even within those — a bare `'core'` in `exclude`
+  // relies on picomatch's `contains: true`, which is not reproduced here (see `expand`). Outside them
+  // the boundary is not `coverage` at all:
   //   - `test.include` is appended to `coverage.exclude` at runtime, so widening it to `src/**/*.ts`
   //     empties every map. Same file, one key over. Read here only to derive `notCovered`, never checked.
   //   - `coverage.provider` and `reporter` change what reaches the map at all.
@@ -91,8 +107,10 @@ describe('coverage config', () => {
   // breaks on a patch bump is a guard someone deletes. Stated rather than implied: this covers the
   // routes reachable through the coverage fields it reads, which is smaller than "every config edit".
   it('as written in vite.config.ts, gates every glob it measures and measures every glob it gates', () => {
-    // The cheapest way to disarm everything below. Undefined is fine — CI turns coverage on with
-    // `--coverage`; an explicit `false` in the file would switch every gate off and pass silently.
+    // Measured, not assumed: `enabled: false` disarms nothing on either invocation this repo uses.
+    // `--coverage` (CI, ci.yml) overrides the key — coverage is still collected, 741/741, and the
+    // thresholds still gate. Without `--coverage` there is no gate to disarm. Kept because it is one
+    // line and the key would bite if CI ever moved to config-driven enablement.
     expect(coverage?.enabled).not.toBe(false)
 
     // Both extractions above still find the config's globs, so neither assertion below is vacuous.
