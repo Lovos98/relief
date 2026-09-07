@@ -29,6 +29,9 @@ test('[§5 UC4] left-drag pans the region: the preview follows before any load, 
   const home = await settled(page, clip)
   const before = new URL(page.url()).searchParams
   expect(before.get('lat'), 'the URL carries the centre').not.toBeNull()
+  /** Logged next to the oracle's numbers for the moved region: the rebuild assertion at the end is only worth
+   *  anything if the two texts differ, and this is the record that they do. */
+  const homeText = await relief.overlay.textContent()
   const requests = relief.tiles.requests.length
   const { builds } = await relief.probe()
   /** Every tile of the commit's load is held for 3 s, so the assertions after the release run against a region
@@ -50,17 +53,32 @@ test('[§5 UC4] left-drag pans the region: the preview follows before any load, 
 
   await expect.poll(() => new URL(page.url()).searchParams.get('lat'), { timeout: 30_000 }).not.toBe(before.get('lat'))
   const after = new URL(page.url()).searchParams
+  /** `Number(null)` is 0, so without these guards a URL that lost its centre altogether satisfies both
+   *  inequalities below, and `expectedFor` would then quietly oracle the default region instead. */
+  expect(after.get('lat'), 'the commit kept the centre in the URL').not.toBeNull()
+  expect(after.get('lon'), 'the commit kept the centre in the URL').not.toBeNull()
   expect(Number(after.get('lon')), 'dragged east → centre west').toBeLessThan(Number(before.get('lon')))
   expect(Number(after.get('lat')), 'dragged north → centre south').toBeLessThan(Number(before.get('lat')))
 
   /** The drag distance in millimetres is a camera-zoom question the test has no business pinning, so the load's
    *  size comes from the oracle run over the centre the app committed — not from a count copied off a run. */
   const e = expectedFor(`${Q}&lat=${after.get('lat')}&lon=${after.get('lon')}`)
+  const moved = `${e.hMin} – ${e.hMax} m · ${e.plateauCount} plateaus`
   log('centre', `${before.get('lat')},${before.get('lon')} → ${after.get('lat')},${after.get('lon')}`)
   log('tiles: before / commit load', `${requests} / ${e.tiles.length}`)
+  log('overlay: home / oracle for the moved region', `${homeText} / ${moved}`)
   expect(e.tiles.length, 'the moved region needs tiles').toBeGreaterThan(0)
   await expect.poll(() => relief.tiles.requests.length, { timeout: 30_000 }).toBe(requests + e.tiles.length)
-  expect((await relief.probe()).builds, 'the commit rebuilds only once its raster lands').toBe(builds)
+  expect((await relief.probe()).builds, 'the commit does not rebuild before its raster lands').toBe(builds)
+  /** `expect.poll` returns at the first match, so a leaked debounce firing a second commit one poll interval
+   *  later is invisible to it. Settle, then read the same count again. */
+  await page.waitForTimeout(500)
+  expect(relief.tiles.requests.length, 'the commit issues one load, not two').toBe(requests + e.tiles.length)
+
+  /** UC4's other half: the held tiles are released after 3 s and the region rebuilds to the moved region's own
+   *  numbers. Without it the spec stays green when the commit issues its load and then never builds at all. */
+  await expect(relief.overlay, 'the commit rebuilds once its raster lands').toContainText(moved, { timeout: 30_000 })
+  expect((await relief.probe()).builds, 'the commit rebuilt exactly once').toBe(builds + 1)
 })
 
 test('[§5 UC4] right-drag orbits the camera and leaves the region alone', async ({ relief, page }) => {
