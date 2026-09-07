@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isClosed, signedVolume, triangleCount } from '../../test/stl-utils'
+import { expectVolume, isClosed, triangleCount } from '../../test/stl-utils'
 import { buildRelief, columns, prepare, quantise } from './relief'
 import type { Raster, ReliefParams } from './types'
 
@@ -27,14 +27,14 @@ describe('buildRelief (columns)', () => {
     expect(g.plateauCount).toBe(1)
     expect(triangleCount(g)).toBe(2 * (4 + 4 + 8))   // 4 tops, 4 bottoms, 8 boundary wall segments (2 per side)
     expect(isClosed(g.positions, g.indices)).toBe(true)
-    expect(signedVolume(g.positions, g.indices)).toBeCloseTo(2 * 2 * (P.baseMM + 0), 6)
+    expectVolume(g, 2 * 2 * (P.baseMM + 0))
   })
   it('a two-level step adds one inner wall and the right volume', () => {
     const g = buildRelief(raster(2, 1, (x) => x * 10), P)   // plateaus 0 and 1
     expect(g.plateauCount).toBe(2)
     expect(isClosed(g.positions, g.indices)).toBe(true)
     const expected = 1 * 1 * P.baseMM + 1 * 1 * (P.baseMM + P.plateMM)
-    expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expected, 6)
+    expectVolume(g, expected)
     expect(g.volumeMM3).toBeCloseTo(expected, 6)
   })
   it('[§7.1] a single cell is a box: 6 quads, 12 triangles, volume cell² · base', () => {
@@ -49,7 +49,7 @@ describe('buildRelief (columns)', () => {
     const size = 9
     const r = raster(size, size, (x, y) => 10 * Math.min(x, y, size - 1 - x, size - 1 - y))
     const g = buildRelief(r, P)
-    expect(g.volumeMM3).toBeCloseTo(signedVolume(g.positions, g.indices), 4)
+    expectVolume(g, g.volumeMM3, 4)
   })
   it('prepare + columns is buildRelief; a cropped Prepared keeps the global hMin', () => {
     const r = raster(4, 1, (x) => x * 10)                 // 0 10 20 30 → plateaus 0..3
@@ -69,12 +69,12 @@ describe('buildRelief (columns)', () => {
     expect(isClosed(g.positions, g.indices)).toBe(true)
     let expected = 0
     for (let i = 0; i < size * size; i++) expected += P.cellMM * P.cellMM * (P.baseMM + Math.floor(r.data[i]! / P.stepM) * P.plateMM)
-    expect(signedVolume(g.positions, g.indices)).toBeCloseTo(expected, 4)
+    expectVolume(g, expected, 4)
   })
   it('diagonal plateau contact stays closed', () => {
     const g = buildRelief(raster(2, 2, (x, y) => ((x + y) % 2 === 0 ? 0 : 10)), P)   // plateaus 0/1 checkerboard
     expect(isClosed(g.positions, g.indices)).toBe(true)
-    expect(signedVolume(g.positions, g.indices)).toBeCloseTo(2 * P.baseMM + 2 * (P.baseMM + P.plateMM), 6)
+    expectVolume(g, 2 * P.baseMM + 2 * (P.baseMM + P.plateMM))
     const holed = g.indices.slice(0, g.indices.length - 6)   // drop the last wall quad: 6 indices, 2 triangles
     expect(isClosed(g.positions, holed)).toBe(false)
   })

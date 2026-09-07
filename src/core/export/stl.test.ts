@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isClosed, parseStl, signedVolume } from '../../../test/stl-utils'
+import { expectVolume, isClosed, parseStl, signedVolume } from '../../../test/stl-utils'
 import { buildRelief } from '../relief'
 import { toStl } from './stl'
 
@@ -21,7 +21,7 @@ describe('toStl', () => {
     const back = parseStl(buf)
     expect(back.count).toBe(g.indices.length / 3)
     expect(isClosed(back.positions, back.indices)).toBe(true)
-    expect(signedVolume(back.positions, back.indices)).toBeCloseTo(signedVolume(g.positions, g.indices), 3)
+    expectVolume(back, signedVolume(g.positions, g.indices), 3)
   })
   it('writes unit normals that agree with the winding', () => {
     const view = new DataView(buf)

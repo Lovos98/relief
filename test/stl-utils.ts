@@ -1,3 +1,5 @@
+import { expect } from 'vitest'
+
 /** Test-only geometry checks. Positions are unshared per face, so edges are matched by rounded coordinates. */
 export function triangleCount(g: { indices: Uint32Array }): number {
   return g.indices.length / 3
@@ -13,6 +15,40 @@ export function signedVolume(positions: Float32Array, indices: Uint32Array): num
     v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
   }
   return v / 6
+}
+
+/**
+ * Signed volume about a point `dy` below the base instead of about the origin.
+ *
+ * `signedVolume` integrates about (0,0,0), and every bottom face lies in the y = 0 plane through
+ * that point, so its scalar triple products are identically zero: the volume check cannot see the
+ * bottom face at all. Translating the mesh makes those terms non-zero; for a closed surface the
+ * result is unchanged, so requiring both origins to agree is a real test of the bottom.
+ */
+export function volumeBelowBase(positions: Float32Array, indices: Uint32Array, dy = 1): number {
+  let v = 0
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]! * 3, b = indices[t + 1]! * 3, c = indices[t + 2]! * 3
+    const ax = positions[a]!, ay = positions[a + 1]! + dy, az = positions[a + 2]!
+    const bx = positions[b]!, by = positions[b + 1]! + dy, bz = positions[b + 2]!
+    const cx = positions[c]!, cy = positions[c + 1]! + dy, cz = positions[c + 2]!
+    v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+  }
+  return v / 6
+}
+
+/**
+ * Asserts a mesh's volume against an expected value, from both origins.
+ *
+ * `precision` is `toBeCloseTo`'s decimal places, for the expected value only. The two origins must
+ * agree to a relative 1e-6 — three orders above float32 round-off on a 1e8 mm³ sum, far below any
+ * real face being wrong — so a missing, doubled or reverse-wound bottom fails here even though it
+ * leaves `signedVolume` untouched.
+ */
+export function expectVolume(g: { positions: Float32Array; indices: Uint32Array }, expectedMM3: number, precision = 6): void {
+  const v = signedVolume(g.positions, g.indices)
+  expect(v).toBeCloseTo(expectedMM3, precision)
+  expect(Math.abs(volumeBelowBase(g.positions, g.indices) - v)).toBeLessThanOrEqual(1e-6 * Math.abs(v))
 }
 
 /** Binary STL → unshared triangle soup, same layout buildRelief produces. */
