@@ -7,6 +7,7 @@ import { ExportButton } from '../ExportButton'
 import { Derived, Field, Note, Section } from '../kit/Field'
 import { Segmented } from '../kit/Segmented'
 import { Stepper } from '../kit/Stepper'
+import { Toggle } from '../kit/Toggle'
 import { TileGrid } from './TileGrid'
 
 const FOOTPRINTS = [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3' }, { value: 'custom', label: 'Custom' }] as const
@@ -23,7 +24,7 @@ export function PrintTab() {
   const settings = useSettingsValue()
   const set = useSettings((s) => s.set)
   const geometry = useTerrain((s) => s.geometry)
-  const { print } = settings
+  const { print, view } = settings
   const d = derive(settings)
   const g = geometry ? deriveFromGeometry(settings, geometry) : null
   const footprint = print.footprintMM === FOOTPRINT_PRESETS.a4 ? 'a4' : print.footprintMM === FOOTPRINT_PRESETS.a3 ? 'a3' : 'custom'
@@ -72,10 +73,16 @@ export function PrintTab() {
             }} />
         </Field>
         <TileGrid plan={d.plan} />
+        {/* The 3D counterpart of TileGrid: same plan, drawn on the model. Sits beside it, not in the View
+            section, because what it shows is a printing concern. */}
+        <Field label="Cut lines">
+          <Toggle ariaLabel="cut lines" checked={view.cuts} onChange={(cuts) => set({ view: { cuts } })} />
+        </Field>
         <Derived label="Per tile" value={`${d.plan.tileWidthMM.toFixed(1)} × ${d.plan.tileDepthMM.toFixed(1)} mm`} />
         <Derived label="Grid" value={`${d.gridN} × ${d.gridN} cells · ${d.cellMM.toFixed(3)} mm`} />
         <Derived label="Height" value={g ? `${g.totalHeightMM.toFixed(1)} mm` : '—'} />
         <Derived label="Volume" value={g ? `${g.volumeCM3.toFixed(0)} cm³ · ~${g.weightG.toFixed(0)} g PLA` : '—'} />
+        <Note>Cut lines are preview only. Every other setting here changes the export.</Note>
       </Section>
       <Section title="Export">
         <ExportButton />

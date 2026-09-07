@@ -57,9 +57,6 @@ export function ReliefTab() {
         <Field label="Contour lines">
           <Toggle ariaLabel="contour lines" checked={view.contours} onChange={(contours) => set({ view: { contours } })} />
         </Field>
-        <Field label="Cut lines">
-          <Toggle ariaLabel="cut lines" checked={view.cuts} onChange={(cuts) => set({ view: { cuts } })} />
-        </Field>
         <Note>View settings do not affect the export.</Note>
       </Section>
     </>

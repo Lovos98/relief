@@ -62,10 +62,13 @@ test('[§5 UC7] contour and cut toggles are display-only: no worker message, no 
   const requests = relief.tiles.requests.length
   const { builds, exports } = await relief.probe()
 
+  // The two toggles sit in different tabs — contours is a look-at-the-terrain setting, cut lines
+  // visualises the tile plan — so the switch between them is part of the scenario, not a workaround.
   await relief.tab('Relief')
   await page.getByRole('switch', { name: 'contour lines' }).click()
-  await page.getByRole('switch', { name: 'cut lines' }).click()
   await expect(page.getByRole('switch', { name: 'contour lines' })).toHaveAttribute('aria-checked', 'false')
+  await relief.tab('Print')
+  await page.getByRole('switch', { name: 'cut lines' }).click()
   await expect(page.getByRole('switch', { name: 'cut lines' })).toHaveAttribute('aria-checked', 'true')
   await page.waitForTimeout(500)
   await expect(relief.overlay).not.toContainText('building…')
