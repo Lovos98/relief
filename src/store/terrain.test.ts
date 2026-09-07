@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakePng, installImageStubs } from '../../test/browser-stubs'
 import { regionTiles, tileToLonLat } from '../core/geo'
 import { DEFAULTS } from '../core/settings'
 import type { RgbaMosaic } from '../core/texture'
 import type { Mosaic } from '../core/types'
 import { useSettings } from './settings'
-import { useTerrain } from './terrain'
+import { TEXTURE_N, useTerrain } from './terrain'
 import { parseSettings } from './url'
 
 const Z = 12
@@ -166,5 +167,67 @@ describe('useTerrain.setDragOffset', () => {
     expect(useTerrain.getState().dragOffsetMM).toEqual({ x: 3, z: -4 })
     useTerrain.getState().setDragOffset(null)
     expect(useTerrain.getState().dragOffsetMM).toBeNull()
+  })
+})
+
+/** The OSM half of the pipeline, driven through the real `loadMosaic`: only `fetch` and the two
+ *  image globals node lacks are stubbed. lon 0 / lat 0 over 25 km is a z12 4 × 4 box — tiles
+ *  x 2046–2049, y 2046–2049 — so the mosaic is 1024 × 1024. */
+const OSM_REGION = { lat: 0, lon: 0, sizeKm: 25, rotationDeg: 0 }
+
+const osmPngCache = new Map<string, Uint8Array>()
+function osmPng(rgb: readonly [number, number, number]): Uint8Array {
+  const key = rgb.join(',')
+  const hit = osmPngCache.get(key)
+  if (hit) return hit
+  const made = fakePng(256, 256, () => [rgb[0], rgb[1], rgb[2], 255])
+  osmPngCache.set(key, made)
+  return made
+}
+
+describe('useTerrain.loadTexture that lands', () => {
+  beforeEach(() => {
+    useSettings.setState({ region: OSM_REGION })
+    useTerrain.setState({ texture: { status: 'idle', mosaic: null, rgba: null } })
+    installImageStubs()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('[§5 UC7] keeps the stitched map and resamples it onto the texture grid', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(osmPng([12, 34, 56]), { status: 200 })))
+    await useTerrain.getState().loadTexture(OSM_REGION)
+
+    const t = useTerrain.getState().texture
+    expect(t.status).toBe('ready')
+    expect({ width: t.mosaic!.width, height: t.mosaic!.height, x0: t.mosaic!.x0, y0: t.mosaic!.y0, z: t.mosaic!.z })
+      .toEqual({ width: 1024, height: 1024, x0: 2046, y0: 2046, z: 12 })
+    /** `loadTexture` resamples straight away: a `ready` mosaic with a null rgba would leave the
+     *  tops plain until something else happened to nudge a rotation. */
+    expect(t.rgba!.n).toBe(TEXTURE_N)
+    expect(t.rgba!.data).toHaveLength(TEXTURE_N * TEXTURE_N * 4)
+    expect(Array.from(t.rgba!.data.subarray(0, 4))).toEqual([12, 34, 56, 255])
+  })
+
+  /** A toggle back to `map` while the first fetch is still in flight must not let the older mosaic
+   *  land last — it is a map of the old place, and `resampleRgba` clamps out-of-range samples to
+   *  the mosaic edge, so a wrong map still reads as a plausible one. */
+  it('[§5 UC7] lets only the newest texture load write', async () => {
+    const gates: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => gates.push(resolve)))
+
+    const older = useTerrain.getState().loadTexture(OSM_REGION)
+    const newer = useTerrain.getState().loadTexture(OSM_REGION)
+    expect(gates).toHaveLength(32)
+
+    for (let i = 16; i < 32; i++) gates[i]!(new Response(osmPng([0, 128, 0]), { status: 200 }))
+    await newer
+    const landed = useTerrain.getState().texture.mosaic
+    expect(Array.from(useTerrain.getState().texture.rgba!.data.subarray(0, 4))).toEqual([0, 128, 0, 255])
+
+    for (let i = 0; i < 16; i++) gates[i]!(new Response(osmPng([255, 0, 0]), { status: 200 }))
+    await older
+    expect(Array.from(useTerrain.getState().texture.rgba!.data.subarray(0, 4))).toEqual([0, 128, 0, 255])
+    /** Compared as a boolean on purpose: a failing `toBe` on a mosaic pretty-prints four megabytes. */
+    expect(useTerrain.getState().texture.mosaic === landed).toBe(true)
   })
 })
